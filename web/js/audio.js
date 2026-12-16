@@ -515,7 +515,113 @@
     src.start(t);
   };
 
-  /** 10 秒连杀史诗号角和弦 + 本地中文语音播报（Web Speech API，零服务端带宽，不支持时优雅回退纯音效）。 */
+  /** 拟物音效：红砖墙崩塌碎裂（重低闷震 + 多段错落砖石滚落脆响）。 */
+  AudioEngine.prototype.wallBreak = function () {
+    if (!this.enabled || !this.unlocked || !this.ctx) return;
+    var ctx = this.ctx;
+    var t = ctx.currentTime;
+    // 1) 墙体倒塌低频闷响
+    var osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(118, t);
+    osc.frequency.exponentialRampToValueAtTime(34, t + 0.24);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.28, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + 0.28);
+
+    // 2) 4 段错落红砖崩裂与碎石滚落噪声
+    var offsets = [0, 0.05, 0.12, 0.21];
+    var freqs = [950, 1350, 760, 1150];
+    for (var k = 0; k < offsets.length; k++) {
+      var st = t + offsets[k];
+      var dur = 0.08 + (k % 2) * 0.04;
+      var len = Math.floor(ctx.sampleRate * dur);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = freqs[k]; bp.Q.value = 1.6;
+      var ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.18 - k * 0.03, st);
+      ng.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+      src.connect(bp); bp.connect(ng); ng.connect(this.master);
+      src.start(st);
+    }
+  };
+
+  /** 拟物音效：木箱受击空心闷敲声。 */
+  AudioEngine.prototype.crateHit = function () {
+    if (!this.enabled || !this.unlocked || !this.ctx) return;
+    var ctx = this.ctx;
+    var t = ctx.currentTime;
+    var osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(290, t);
+    osc.frequency.exponentialRampToValueAtTime(115, t + 0.075);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.24, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + 0.09);
+
+    var len = Math.floor(ctx.sampleRate * 0.035);
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = ctx.createBufferSource();
+    src.buffer = buf;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 2.0;
+    var ng = ctx.createGain(); ng.gain.value = 0.14;
+    src.connect(bp); bp.connect(ng); ng.connect(this.master);
+    src.start(t);
+  };
+
+  /** 拟物音效：木箱彻底碎裂散架（木板劈裂脆响 + 空心木腔共振）。 */
+  AudioEngine.prototype.crateBreak = function () {
+    if (!this.enabled || !this.unlocked || !this.ctx) return;
+    var ctx = this.ctx;
+    var t = ctx.currentTime;
+    // 空心木箱崩塌闷响
+    var osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(250, t);
+    osc.frequency.exponentialRampToValueAtTime(72, t + 0.16);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.28, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + 0.19);
+
+    // 3 声清脆木板劈裂声
+    var snaps = [[0, 1550, 0.055], [0.045, 2100, 0.05], [0.105, 1300, 0.075]];
+    for (var s = 0; s < snaps.length; s++) {
+      var st = t + snaps[s][0];
+      var dur = snaps[s][2];
+      var len = Math.floor(ctx.sampleRate * dur);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.3);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = snaps[s][1]; bp.Q.value = 2.4;
+      var ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.22 - s * 0.04, st);
+      ng.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+      src.connect(bp); bp.connect(ng); ng.connect(this.master);
+      src.start(st);
+    }
+  };
+
+  /** 连杀史诗号角和弦 + 热血解说风格中文语音播报（Web Speech API，优先自然神经语音，零服务端带宽）。 */
   AudioEngine.prototype.multiKill = function (count) {
     if (!this.enabled) return;
     // 1) WebAudio 渐强升调史诗和弦（随连杀数升高音阶）
@@ -545,27 +651,40 @@
         osc.start(nt); osc.stop(nt + 0.44);
       }
     }
-    // 2) 本地中文语音播报连杀 Slogan（仅己方触发时调用）
+    // 2) 带情绪起伏的热血中文解说语音（多句随机 + 优先挑选自然神经语音）
     try {
       var synth = global.speechSynthesis;
       if (synth && typeof global.SpeechSynthesisUtterance === 'function') {
-        var slogan = count === 2 ? '二连击破！'
-          : (count === 3 ? '三连决胜！'
-            : (count === 4 ? '四连超凡！'
-              : (count === 5 ? '五连绝世！' : '无人能挡，超神啦！')));
+        var pools = {
+          2: ['漂亮！二连击破！', '好样的！二连击破！', '势不可挡，二连击破！'],
+          3: ['太秀了！三连决胜！', '火力全开！三连决胜！', '哇哦！三连决胜，全场沸腾！'],
+          4: ['天哪！四连超凡，谁能拦得住你！', '不可思议！四连超凡！', '杀疯啦！四连超凡！'],
+          5: ['震撼全场！五连绝世，太强啦！', '封神之战！五连绝世！', '简直无敌！五连绝世！']
+        };
+        var godPool = ['已经超神啦！全场为你颤抖！', '无人能挡！你就是战场之神！', '彻底杀疯了，超神降临！'];
+        var list = pools[count] || godPool;
+        var slogan = list[Math.floor(Math.random() * list.length)];
         synth.cancel();
         var u = new global.SpeechSynthesisUtterance(slogan);
         u.lang = 'zh-CN';
-        u.rate = 1.15;
-        u.pitch = count >= 5 ? 1.12 : 1.06;
-        u.volume = 0.95;
+        // 略微加快节奏与抬高尾音，营造游戏解说的激动情绪
+        u.rate = count >= 5 ? 1.24 : 1.18;
+        u.pitch = count >= 5 ? 1.22 : (count >= 3 ? 1.16 : 1.12);
+        u.volume = 1.0;
         var voices = synth.getVoices ? synth.getVoices() : [];
-        for (var v = 0; v < voices.length; v++) {
-          if (voices[v].lang && voices[v].lang.toLowerCase().indexOf('zh') === 0) {
-            u.voice = voices[v];
-            break;
+        var preferred = ['Xiaoxiao', 'Yunxi', 'Yunjian', 'Yunyang', 'Xiaoyi', 'Google 普通话', 'Tingting'];
+        var chosen = null;
+        for (var p = 0; p < preferred.length && !chosen; p++) {
+          for (var v = 0; v < voices.length; v++) {
+            if (voices[v].name && voices[v].name.indexOf(preferred[p]) >= 0) { chosen = voices[v]; break; }
           }
         }
+        if (!chosen) {
+          for (var v2 = 0; v2 < voices.length; v2++) {
+            if (voices[v2].lang && voices[v2].lang.toLowerCase().indexOf('zh') === 0) { chosen = voices[v2]; break; }
+          }
+        }
+        if (chosen) u.voice = chosen;
         synth.speak(u);
       }
     } catch (e) { /* 浏览器不支持 TTS 时静默回退至上方 WebAudio 音效 */ }

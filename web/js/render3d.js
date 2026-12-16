@@ -403,8 +403,12 @@
     }
   };
 
-  /** 木箱受击 / 破碎 3D 迷你爆炸 + 木屑木板飞溅 */
+  /** 木箱受击 / 破碎 3D 迷你爆炸 + 木屑木板飞溅 + 拟物木头音效 */
   Renderer3D.prototype._spawnCrateHit = function (x, y, r, now, destroyed) {
+    if (global.TankAudio && Math.hypot(x - this.camera.x, y - this.camera.y) < 880) {
+      if (destroyed && global.TankAudio.crateBreak) global.TankAudio.crateBreak();
+      else if (!destroyed && global.TankAudio.crateHit) global.TankAudio.crateHit();
+    }
     // 1) 表面可见的亮橙爆炸火球 + 扩散环
     var flash = new THREE.Mesh(
       new THREE.SphereGeometry(destroyed ? 18 : 12, 10, 8),
@@ -451,8 +455,12 @@
     });
   };
 
-  /** 墙体被炸毁时生成 10 块红砖碎块 3D 抛物线飞溅 + 烟尘云团 */
+  /** 墙体被炸毁时生成 10 块红砖碎块 3D 抛物线飞溅 + 拟物砖石崩塌音效 */
   Renderer3D.prototype._spawnWallDebris = function (wm, now) {
+    var wx = (wm.sx + wm.ex) / 2, wy = (wm.sy + wm.ey) / 2;
+    if (global.TankAudio && global.TankAudio.wallBreak && Math.hypot(wx - this.camera.x, wy - this.camera.y) < 920) {
+      global.TankAudio.wallBreak();
+    }
     var parts = [];
     var brickGeo = new THREE.BoxGeometry(10, 6, 7);
     var brickCols = [0xcf583e, 0xb84732, 0xe6dccb];

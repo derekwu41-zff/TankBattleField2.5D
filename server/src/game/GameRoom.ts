@@ -1846,12 +1846,8 @@ export class GameRoom {
       if (revenge) killer.nemesisId = null;
       const prevStreak = killer.streak;
       killer.streak += 1;
-      // 10 秒内不间断连杀判定（二连击破 / 三连决胜 / 四连超凡 / 五连绝世 / 超神）
-      if (killer.lastKillAt > 0 && now - killer.lastKillAt <= 10000) {
-        killer.multiKill += 1;
-      } else {
-        killer.multiKill = 1;
-      }
+      // 单命连续击杀累计（无 10 秒限制，阵亡后重置）：二连击破 / 三连决胜 / 四连超凡 / 五连绝世 / 超神
+      killer.multiKill += 1;
       killer.lastKillAt = now;
       const mk = killer.multiKill;
       let artilleryReset = false;
