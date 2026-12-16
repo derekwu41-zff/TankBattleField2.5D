@@ -1171,8 +1171,9 @@
     S.net.fireArtillery();
   }
 
-  function sendInput(paused) {
-    if (!S.authed || !S.joined || !S.renderer) return;
+  var lastSentInput = { mx: 0, my: 0, aim: 0, sprint: false, init: false };
+  function sendInput(paused, nowInput) {
+    if (!S.authed || !S.joined || !S.renderer) return false;
     var mx = 0, my = 0;
     if (!paused) {
       if (S.keys['KeyW'] || S.keys['ArrowUp']) my -= 1;
@@ -1190,21 +1191,38 @@
     var self = global.__tankDebug.self;
     // V22：瞄准角以"屏幕上看到的自己"为原点（外推平滑后的位置），与渲染一致
     if (self && selfDisp.has) self = { x: selfDisp.x, y: selfDisp.y };
-    if (self && S.renderer && S.hasMouse && (performance.now() - S.lastTouchAt >= 600)) {
+    if (self && S.renderer && S.hasMouse && (nowInput - S.lastTouchAt >= 600)) {
       var world = S.renderer.screenToWorld(S.mouseX, S.mouseY);
       var dx = world.x - self.x;
       var dy = world.y - self.y;
       if (dx * dx + dy * dy > 4) S.aimAngle = Math.atan2(dy, dx);
     }
+
+    // 差分智能节流：方向/冲刺突变立即上报（>=16ms），常规操作 20Hz（50ms），完全静止时降频至 4Hz（250ms）心跳
+    var dirChanged = !lastSentInput.init || mx !== lastSentInput.mx || my !== lastSentInput.my || sprint !== lastSentInput.sprint;
+    var aimChanged = Math.abs(S.aimAngle - lastSentInput.aim) > 0.015;
+    var elapsed = nowInput - lastInputSendAt;
+    if (dirChanged) {
+      if (elapsed < 16) return false;
+    } else if (aimChanged || mx !== 0 || my !== 0) {
+      if (elapsed < INPUT_INTERVAL_MS) return false;
+    } else {
+      if (elapsed < 250) return false;
+    }
+
+    lastSentInput.mx = mx;
+    lastSentInput.my = my;
+    lastSentInput.aim = S.aimAngle;
+    lastSentInput.sprint = sprint;
+    lastSentInput.init = true;
+    lastInputSendAt = nowInput;
     S.sequence += 1;
     S.net.input(S.sequence, mx, my, S.aimAngle, sprint);
+    return true;
   }
 
   // ---------- 主循环 ----------
-  // 性能修复：原实现每个 requestAnimationFrame 都上报一次 input，60Hz 屏 60 次/秒、
-  // 144Hz 高刷屏 144 次/秒，同机多标签再翻倍。服务端权威 tick 本就是 30Hz，多余输入无意义。
-  // 改为按时间戳严格节流到 ~30Hz（33ms），与屏幕刷新率无关。
-  // V20：同步频率降到 20Hz（50ms），与服务端快照广播对齐，进一步减少上行报文。
+  // V20：同步频率 20Hz（50ms），搭配差分智能节流，静止时 4Hz 省流量，变向瞬间 0 等待。
   var INPUT_INTERVAL_MS = 50;
   var lastInputSendAt = 0;
   // 掉帧自适应：平滑测量帧间隔，持续掉帧时进入"省电"档（减少装饰性绘制），恢复后自动升回。
@@ -1227,15 +1245,12 @@
     fpsMonitor.last = now;
   }
   function loop() {
-    updateQuality(performance.now());
-    // 输入固定 ~20Hz 上报（图鉴打开时上报零输入，让坦克停下）
+    var nowLoop = performance.now();
+    updateQuality(nowLoop);
+    // 输入差分智能上报（图鉴打开时上报零输入，让坦克停下）
     if (S.authed) {
       if (S.touchFire && !isHelpOpen()) tryShoot();
-      var nowInput = performance.now();
-      if (nowInput - lastInputSendAt >= INPUT_INTERVAL_MS) {
-        lastInputSendAt = nowInput;
-        sendInput(isHelpOpen());
-      }
+      sendInput(isHelpOpen(), nowLoop);
     }
 
     if (S.renderer && S.currSnap) {

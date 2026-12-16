@@ -15,6 +15,11 @@ export class WebSocketGateway {
     //  - 30s 心跳保活，自动清理掉线僵尸连接释放槽位与广播开销。
     this.wss = new WSS({ server, perMessageDeflate: false, maxPayload: 16 * 1024 });
     this.wss.on('connection', (ws: WebSocket) => {
+      // 关闭 TCP Nagle 算法，消除 20Hz 高频小包 40~200ms 粘包延迟
+      const rawSock = (ws as unknown as { _socket?: { setNoDelay?: (noDelay?: boolean) => void } })._socket;
+      if (rawSock && typeof rawSock.setNoDelay === 'function') {
+        try { rawSock.setNoDelay(true); } catch { /* 忽略 */ }
+      }
       const socketId = `S${++this.counter}_${Date.now().toString(36)}`;
       (ws as WebSocket & { isAlive?: boolean }).isAlive = true;
       ws.on('pong', () => { (ws as WebSocket & { isAlive?: boolean }).isAlive = true; });

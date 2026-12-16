@@ -112,9 +112,18 @@
     this._airdropGroup = null;
     this._frenzyMesh = null;
 
-    // 3D 特效池（高射炮抛物线/爆炸/碎裂碎片）
+    // 3D 特效池（高射炮抛物线/爆炸/碎裂碎片）+ 共享高频几何体（避免 GC/显存泄漏导致卡顿）
     this._fx3d = [];
     this._seenFx = new WeakSet();
+    this._lowQ = false;
+    this._sharedGeo = {
+      bulletCore: new THREE.SphereGeometry(1, 10, 8),
+      bulletTail: new THREE.ConeGeometry(0.9, 8.5, 8),
+      bulletShad: new THREE.CircleGeometry(1.15, 10),
+      dust: new THREE.SphereGeometry(1, 7, 6)
+    };
+    this._sharedGeo.bulletTail.rotateZ(Math.PI / 2);
+    this._sharedGeo.bulletShad.rotateX(-Math.PI / 2);
 
     this.resize();
     var self = this;
@@ -557,6 +566,7 @@
         var deadC = this._crates[k];
         this._spawnCrateHit(deadC.x, deadC.y, deadC.r, now, true);
         this.scene.remove(deadC.mesh);
+        this._disposeMesh(deadC.mesh);
         delete this._crates[k];
       }
     }
@@ -579,7 +589,7 @@
       }
       bm.position.set(br.x, 18, br.y);
     }
-    for (k in this._barrels) if (!seen[k]) { this.scene.remove(this._barrels[k]); delete this._barrels[k]; }
+    for (k in this._barrels) if (!seen[k]) { this.scene.remove(this._barrels[k]); this._disposeMesh(this._barrels[k]); delete this._barrels[k]; }
 
     // 3) 定时开合激光门
     var gates = state.laserGates || [];
@@ -635,7 +645,7 @@
       mm.position.set(mn.x, 2, mn.y);
       mm.material.opacity = isMine ? 0.78 : 0.45;
     }
-    for (k in this._mines) if (!seen[k]) { this.scene.remove(this._mines[k]); delete this._mines[k]; }
+    for (k in this._mines) if (!seen[k]) { this.scene.remove(this._mines[k]); this._disposeMesh(this._mines[k]); delete this._mines[k]; }
 
     // 5) 15 种悬浮旋转 3D 道具
     seen = Object.create(null);
@@ -712,20 +722,18 @@
       if (!bm3) {
         var bGrp = new THREE.Group();
         var core = new THREE.Mesh(
-          new THREE.SphereGeometry(1, 10, 8),
+          this._sharedGeo.bulletCore,
           new THREE.MeshStandardMaterial({ color: 0xffb02e, emissive: 0xff8f00, emissiveIntensity: 0.75, roughness: 0.2 })
         );
         var tail = new THREE.Mesh(
-          new THREE.ConeGeometry(0.9, 8.5, 8),
+          this._sharedGeo.bulletTail,
           new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.58 })
         );
-        tail.rotation.z = Math.PI / 2;
         tail.position.x = -4.5;
         var bShad = new THREE.Mesh(
-          new THREE.CircleGeometry(1.15, 10),
+          this._sharedGeo.bulletShad,
           new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.24 })
         );
-        bShad.rotation.x = -Math.PI / 2;
         bGrp.add(core); bGrp.add(tail); bGrp.add(bShad);
         this.scene.add(bGrp);
         bm3 = this._bullets[b.bulletId] = { group: bGrp, core: core, tail: tail, shad: bShad };
@@ -742,7 +750,14 @@
       bm3.group.scale.set(b.laser ? br * 2.2 : br, br, br);
       bm3.shad.position.y = -16.4 / br;
     }
-    for (k in this._bullets) if (!seen[k]) { this.scene.remove(this._bullets[k].group); delete this._bullets[k]; }
+    for (k in this._bullets) if (!seen[k]) {
+      var deadB = this._bullets[k];
+      this.scene.remove(deadB.group);
+      deadB.core.material.dispose();
+      deadB.tail.material.dispose();
+      deadB.shad.material.dispose();
+      delete this._bullets[k];
+    }
   };
 
   Renderer3D.prototype._syncPlayers = function (state, now) {
@@ -805,9 +820,12 @@
           var inMudD = inWhichBush(p.x, p.y, this._mudZonesData) >= 0;
           var dCol = onIceD ? 0xe0f2fe : (inMudD ? 0x6b472b : 0xd6d3c4);
           var puff = new THREE.Mesh(
-            new THREE.SphereGeometry(p.sprint ? 4.8 : 3.6, 7, 6),
+            this._sharedGeo.dust,
             new THREE.MeshBasicMaterial({ color: dCol, transparent: true, opacity: 0.65 })
           );
+          var dustR = p.sprint ? 4.8 : 3.6;
+          puff.scale.setScalar(dustR);
+          puff.userData.baseR = dustR;
           var bx = p.x - Math.cos(moveAng) * 18 + (Math.random() - 0.5) * 10;
           var bz = p.y - Math.sin(moveAng) * 18 + (Math.random() - 0.5) * 10;
           puff.position.set(bx, 5, bz);
@@ -1011,7 +1029,10 @@
       var item = this._fx3d[j];
       var t = (now - item.f.born) / item.f.duration;
       if (t >= 1) {
-        for (var m = 0; m < item.meshes.length; m++) this.scene.remove(item.meshes[m]);
+        for (var m = 0; m < item.meshes.length; m++) {
+          this.scene.remove(item.meshes[m]);
+          this._disposeMesh(item.meshes[m]);
+        }
         continue;
       }
       if (item.kind === 'launch') {
@@ -1069,7 +1090,7 @@
       } else if (item.kind === 'dust') {
         var dp = item.meshes[0];
         dp.position.y += 0.45;
-        dp.scale.setScalar(1 + t * 0.9);
+        dp.scale.setScalar((dp.userData.baseR || 4) * (1 + t * 0.9));
         dp.material.opacity = 0.6 * (1 - t);
       } else if (item.kind === 'shatter') {
         var sec = (now - item.f.born) / 1000;
@@ -1224,8 +1245,29 @@
     }
   };
 
+  Renderer3D.prototype._disposeMesh = function (obj) {
+    if (!obj) return;
+    var sg = this._sharedGeo;
+    if (obj.geometry && obj.geometry !== sg.bulletCore && obj.geometry !== sg.bulletTail && obj.geometry !== sg.bulletShad && obj.geometry !== sg.dust) {
+      obj.geometry.dispose();
+    }
+    if (obj.material) {
+      if (Array.isArray(obj.material)) {
+        for (var i = 0; i < obj.material.length; i++) obj.material[i].dispose();
+      } else {
+        obj.material.dispose();
+      }
+    }
+  };
+
   Renderer3D.prototype.render = function (state) {
     var now = state.nowPerf || performance.now();
+    // 掉帧自适应：低画质档动态降像素比至 1.0，保持高帧率流畅
+    var wantLow = !!state.lowQuality;
+    if (wantLow !== this._lowQ) {
+      this._lowQ = wantLow;
+      this.gl.setPixelRatio(wantLow ? 1 : this.dpr);
+    }
     this._ensureStaticGimmicks(state);
 
     // 旋转魔法漩涡传送阵 + 灌木丛随风摇曳 + 风车地标缓转

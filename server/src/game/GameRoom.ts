@@ -1994,25 +1994,15 @@ export class GameRoom {
     return { serverTick: this.tickCount, players, bullets, shells, pickups };
   }
 
-  private liveLeaderboard(): PlayerSnapshot[] {
+  private liveLeaderboard(): Partial<PlayerSnapshot>[] {
     return [...this.players.values()]
       .sort((a, b) => b.kills - a.kills)
       .slice(0, config.server.liveLeaderboardTop)
       .map(p => ({
         playerId: p.id, nickname: p.nickname,
-        x: p.pos.x, y: p.pos.y, aimAngle: p.aimAngle,
         health: p.health, maxHealth: this.effectiveMaxHealth(p),
         kills: p.kills, deaths: p.deaths, alive: p.alive,
         streak: p.streak,
-        survivalMs: this.survivalMs(p, Date.now()),
-        sprint: p.sprint, velX: p.vel.x, velY: p.vel.y,
-        bonusBounces: p.bonusBounces,
-        maxBounces: this.effectiveMaxBounces(p, Date.now()),
-        phaseUntil: p.phaseUntil, phased: this.isPhased(p, Date.now()),
-        shield: this.shieldOf(p),
-        spreadUntil: p.spreadUntil, spreading: this.isSpreading(p, Date.now()),
-        rapidUntil: p.rapidUntil, rapid: this.isRapid(p, Date.now()),
-        burstUntil: p.burstUntil, bursting: this.isBursting(p, Date.now()),
       }));
   }
 
@@ -2031,7 +2021,7 @@ export class GameRoom {
         try { conn.ws.terminate(); } catch { /* 忽略 */ }
         continue;
       }
-      if (isSnapshot && queued > 64 * 1024) continue;
+      if (isSnapshot && queued > 16 * 1024) continue;
       conn.ws.send(payload);
     }
   }
