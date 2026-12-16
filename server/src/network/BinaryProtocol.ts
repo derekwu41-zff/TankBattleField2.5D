@@ -257,8 +257,8 @@ function pickupIdToType(id: number): string {
 function encodeInput(data: Record<string, unknown>): Buffer {
   const w = new Writer(20);
   w.u32(Number(data.sequence ?? 0) >>> 0);
-  w.i8(Number(data.moveX ?? 0));
-  w.i8(Number(data.moveY ?? 0));
+  w.i8(Math.round(Math.max(-1, Math.min(1, Number(data.moveX ?? 0))) * 100));
+  w.i8(Math.round(Math.max(-1, Math.min(1, Number(data.moveY ?? 0))) * 100));
   w.fixed(Number(data.aimAngle ?? 0));
   w.u8(data.sprint === true ? 1 : 0);
   return w.bytes();
@@ -267,8 +267,8 @@ function encodeInput(data: Record<string, unknown>): Buffer {
 function decodeInput(buf: Buffer): Record<string, unknown> {
   const r = new Reader(buf);
   const sequence = r.u32();
-  const moveX = r.i8();
-  const moveY = r.i8();
+  const moveX = r.i8() / 100;
+  const moveY = r.i8() / 100;
   const aimAngle = r.fixed();
   const sprint = r.u8() === 1;
   return { sequence, moveX, moveY, aimAngle, sprint };

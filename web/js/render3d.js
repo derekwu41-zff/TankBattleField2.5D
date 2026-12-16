@@ -248,9 +248,9 @@
     var shortSide = Math.min(this.screenW, this.screenH);
     var isMobile = document.body && document.body.classList.contains('is-mobile');
     if (!isMobile && shortSide >= 740) return 1.0;
-    // 移动端横屏（宽>高）：收紧视野防止画面过宽，坦克与子弹更清晰易瞄准
+    // 移动端横屏（宽>高）：进一步拉低镜头，坦克与子弹更清晰饱满
     if (isMobile && this.screenW > this.screenH) {
-      return Math.max(0.86, Math.min(1.14, 460 / Math.max(300, shortSide)));
+      return Math.max(0.74, Math.min(0.96, 390 / Math.max(300, shortSide)));
     }
     var base = Math.max(1.0, Math.min(1.55, 720 / Math.max(300, shortSide)));
     return isMobile ? base * 1.14 : base;
@@ -1135,42 +1135,51 @@
     var emotes = state.emotes || {};
     var i, sc;
 
-    // 1) 坦克头顶血条、昵称、6 阶段位、宿敌与表情气泡
+    // 1) 坦克头顶：玩家 ID 在血条上方（紧凑不遮挡坦克）+ 格数血条
+    var isMobOv = !!(document.body && document.body.classList.contains('is-mobile'));
     for (i = 0; i < visibleLabels.length; i++) {
       var item = visibleLabels[i], p = item.p, isMe = item.isMe;
       sc = this.projectToScreen(p.x, 42, p.y);
       if (!sc.visible || sc.x < -80 || sc.x > this.screenW + 80 || sc.y < -60 || sc.y > this.screenH + 60) continue;
 
-      // 血条（加宽加粗并带深色描边，更醒目）
-      var maxHp = p.maxHealth || this.gameConfig.tank.maxHealth;
-      var hpW = 54, hpH = 7.5;
-      var hpX = sc.x - hpW / 2, hpY = sc.y - 14;
-      ctx.fillStyle = 'rgba(30,22,16,0.78)';
+      // 格数血条（每个格代表 1 点生命）
+      var maxHp = Math.max(1, p.maxHealth || this.gameConfig.tank.maxHealth);
+      var curHp = Math.max(0, Math.min(maxHp, p.health));
+      var hpW = isMobOv ? 44 : 52;
+      var hpH = isMobOv ? 5.5 : 6.5;
+      var hpX = sc.x - hpW / 2, hpY = sc.y - 8;
+      ctx.fillStyle = 'rgba(30,22,16,0.82)';
       ctx.fillRect(hpX - 1.5, hpY - 1.5, hpW + 3, hpH + 3);
-      ctx.fillStyle = p.health > 1 ? '#22c55e' : '#ef4444';
-      ctx.fillRect(hpX, hpY, hpW * Math.max(0, p.health) / maxHp, hpH);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(hpX, hpY, hpW, hpH);
+      ctx.fillStyle = curHp > 1 ? '#22c55e' : '#ef4444';
+      ctx.fillRect(hpX, hpY, hpW * (curHp / maxHp), hpH);
+      // 绘制清晰生命格分割线（<=20 格每格一档，一眼看清剩余几滴血）
+      if (maxHp > 1 && maxHp <= 20) {
+        ctx.fillStyle = 'rgba(30,22,16,0.72)';
+        for (var gIdx = 1; gIdx < maxHp; gIdx++) {
+          var gx = Math.round(hpX + (hpW * gIdx) / maxHp);
+          ctx.fillRect(gx, hpY, 1, hpH);
+        }
+      }
 
-      // 昵称（适度放大并强化白边，在草坪与红砖上更清晰）
-      ctx.font = '800 13.5px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3.6;
-      ctx.strokeStyle = 'rgba(255,255,255,0.96)';
-      var label = p.nickname + (isMe ? ' (你)' : '') + (item.inBush ? ' [隐身]' : '');
-      ctx.strokeText(label, sc.x, sc.y + 10);
-      ctx.fillStyle = isMe ? '#b45309' : '#1b1e23';
-      ctx.fillText(label, sc.x, sc.y + 10);
-
-      // 段位 / 宿敌
+      // 玩家 ID 置于血条上方，字体紧凑不挡坦克
       var streak = bountyMap[p.playerId] || 0;
       var isNem = !isMe && nemesisId && p.playerId === nemesisId;
+      var badge = '';
       if (p.alive && (streak >= 1 || isNem)) {
-        var badge = isNem ? '[宿敌]'
-          : (streak >= 10 ? '战神' : (streak >= 7 ? '统帅' : (streak >= 5 ? '王牌' : (streak >= 3 ? '猎手' : (streak >= 2 ? '精英' : '新锐')))));
-        ctx.font = '900 12.5px sans-serif';
-        ctx.strokeText(badge, sc.x, sc.y - 20);
-        ctx.fillStyle = isNem ? '#dc2626' : (streak >= 10 ? '#1b1e23' : (streak >= 7 ? '#5b21b6' : '#b45309'));
-        ctx.fillText(badge, sc.x, sc.y - 20);
+        badge = isNem ? '[宿敌]'
+          : (streak >= 10 ? '[战神]' : (streak >= 7 ? '[统帅]' : (streak >= 5 ? '[王牌]' : (streak >= 3 ? '[猎手]' : (streak >= 2 ? '[精英]' : '[新锐]')))));
       }
+      ctx.font = isMobOv ? '700 10px sans-serif' : '700 11.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = isMobOv ? 2.4 : 2.8;
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      var label = (badge ? badge + ' ' : '') + p.nickname + (isMe ? '(你)' : '') + (item.inBush ? '[隐]' : '');
+      var nameY = hpY - 4;
+      ctx.strokeText(label, sc.x, nameY);
+      ctx.fillStyle = isNem ? '#dc2626' : (isMe ? '#b45309' : '#1b1e23');
+      ctx.fillText(label, sc.x, nameY);
 
       // 快捷表情气泡
       var em = emotes[p.playerId];
@@ -1179,15 +1188,15 @@
         ctx.save();
         ctx.globalAlpha = left < 350 ? Math.max(0, left / 350) : 1;
         ctx.beginPath();
-        ctx.arc(sc.x, sc.y - 38, 15, 0, Math.PI * 2);
+        ctx.arc(sc.x, nameY - 22, 14, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255,255,255,0.95)';
         ctx.fill();
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = 'rgba(27,30,35,0.28)';
         ctx.stroke();
-        ctx.font = '16px sans-serif';
+        ctx.font = '15px sans-serif';
         ctx.textBaseline = 'middle';
-        ctx.fillText(em.emote, sc.x, sc.y - 37);
+        ctx.fillText(em.emote, sc.x, nameY - 21);
         ctx.restore();
       }
     }

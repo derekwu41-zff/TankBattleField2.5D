@@ -168,13 +168,13 @@
     }
   }
 
-  /** 编码 input 上行帧：[ id=3 ][ sequence u32 ][ moveX i8 ][ moveY i8 ][ aim fixed ][ sprint u8 ] */
+  /** 编码 input 上行帧：[ id=3 ][ sequence u32 ][ moveX i8(-100..100) ][ moveY i8(-100..100) ][ aim fixed ][ sprint u8 ] */
   function encodeInput(seq, moveX, moveY, aimAngle, sprint) {
     var w = new Writer(17);
     w.u8(TypeId.INPUT);
     w.u32(seq);
-    w.i8(moveX);
-    w.i8(moveY);
+    w.i8(Math.round(Math.max(-1, Math.min(1, moveX || 0)) * 100));
+    w.i8(Math.round(Math.max(-1, Math.min(1, moveY || 0)) * 100));
     w.fixed(aimAngle);
     w.u8(sprint ? 1 : 0);
     return w.buf;

@@ -61,6 +61,7 @@
     joyKnob: document.getElementById('joy-knob'),
     btnFire: document.getElementById('btn-fire'),
     fireKnob: document.getElementById('fire-knob'),
+    btnFireCd: document.getElementById('btn-fire-cd'),
     btnArtillery: document.getElementById('btn-artillery'),
     artKnob: document.getElementById('art-knob'),
     btnArtCd: document.getElementById('btn-art-cd'),
@@ -75,7 +76,7 @@
     escMsg: document.getElementById('esc-msg'),
     btnEmoteToggle: document.getElementById('btn-emote-toggle'),
     emoteBar: document.getElementById('emote-bar'),
-    btnOrient: document.getElementById('btn-orient')
+    btnFullscreen: document.getElementById('btn-fullscreen')
   };
 
   // ---- 状态 ----
@@ -184,8 +185,8 @@
     if (el.mobileControls) {
       el.mobileControls.classList.toggle('hidden', !(m && S.joined));
     }
-    if (el.btnOrient) {
-      el.btnOrient.textContent = global.innerWidth > global.innerHeight ? '竖屏' : '横屏';
+    if (el.btnFullscreen) {
+      el.btnFullscreen.textContent = (document.fullscreenElement || document.webkitFullscreenElement) ? '退出' : '全屏';
     }
     if (changed) {
       renderLiveLeaderboard();
@@ -246,21 +247,29 @@
   }
 
   // ---------- 连接生命周期 ----------
+  function setConnBanner(text, state) {
+    if (!el.connStatus) return;
+    el.connStatus.textContent = text;
+    el.connStatus.classList.remove('connecting', 'ready', 'err');
+    if (state) el.connStatus.classList.add(state);
+  }
+
   function onConnected() {
     // 每次进入都先停留在大厅，回显上次昵称与坦克配置，由用户确认或修改后点击进入战场
     var saved = C.Identity.load();
     el.errorMsg.textContent = '';
     el.joinBtn.disabled = false;
+    el.joinBtn.textContent = '进入战场';
     el.lobby.classList.remove('hidden');
     if (saved && saved.nickname) {
       if (!(el.nickname.value || '').trim()) {
         el.nickname.value = saved.nickname;
       }
       S.nickname = el.nickname.value.trim();
-      el.connStatus.textContent = '已连接，请确认昵称与坦克后进入战场';
+      setConnBanner('● 已连接服务器 · 确认昵称与坦克后进入战场', 'ready');
     } else {
       S.nickname = (el.nickname.value || '').trim() || ('Player' + Math.floor(1000 + Math.random() * 9000));
-      el.connStatus.textContent = '已连接，请输入昵称并选择坦克进入战场';
+      setConnBanner('● 已连接服务器 · 请输入昵称并选择坦克', 'ready');
     }
   }
 
@@ -286,9 +295,9 @@
     resetTouchState();
     if (el.helpPanel) el.helpPanel.classList.add('hidden');
     el.lobby.classList.remove('hidden');
-    el.connStatus.textContent = '连接已断开，正在重连…';
-    el.connStatus.style.color = '';
-    el.joinBtn.disabled = false;
+    setConnBanner('● 连接已断开，正在重连服务器…', 'connecting');
+    el.joinBtn.disabled = true;
+    el.joinBtn.textContent = '连接中…';
   }
 
   function onMessage(type, data) {
@@ -932,34 +941,31 @@
       e.preventDefault(); // 禁用右键菜单，右键专用于高射炮
     });
 
-    // 移动端右上角强制横屏 / 竖屏切换按钮（自动全屏并锁定屏幕方向，不支持时给出友好提示）
-    if (el.btnOrient) {
-      el.btnOrient.addEventListener('click', function () {
-        var wantLandscape = global.innerWidth <= global.innerHeight;
-        var target = wantLandscape ? 'landscape' : 'portrait';
+    // 移动端右上角全屏切换按钮
+    if (el.btnFullscreen) {
+      var syncFsLabel = function () {
+        el.btnFullscreen.textContent = (document.fullscreenElement || document.webkitFullscreenElement) ? '退出' : '全屏';
+      };
+      document.addEventListener('fullscreenchange', syncFsLabel);
+      document.addEventListener('webkitfullscreenchange', syncFsLabel);
+      el.btnFullscreen.addEventListener('click', function () {
         var docEl = document.documentElement;
-        var reqFs = !document.fullscreenElement && docEl
-          ? (docEl.requestFullscreen || docEl.webkitRequestFullscreen)
-          : null;
-        var lockOrient = function () {
-          if (global.screen && global.screen.orientation && typeof global.screen.orientation.lock === 'function') {
-            global.screen.orientation.lock(target).then(function () {
-              setTimeout(updateMobileMode, 160);
-            }).catch(function () {
-              showBanner('当前浏览器限制锁定方向，请旋转手机切换横竖屏', '', 2800);
-            });
-          } else {
-            showBanner('当前设备不支持自动锁屏，请旋转手机切换横竖屏', '', 2800);
-          }
-        };
-        if (reqFs) {
-          try {
-            var p = reqFs.call(docEl);
-            if (p && typeof p.then === 'function') p.then(lockOrient, lockOrient);
-            else lockOrient();
-          } catch (e) { lockOrient(); }
+        var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        if (isFs) {
+          var exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exitFn) { try { exitFn.call(document); } catch (e) {} }
         } else {
-          lockOrient();
+          var reqFn = docEl && (docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+          if (reqFn) {
+            try {
+              var p = reqFn.call(docEl);
+              if (p && typeof p.catch === 'function') {
+                p.catch(function () { showBanner('当前浏览器不支持网页全屏', '', 2200); });
+              }
+            } catch (e) { showBanner('当前浏览器不支持网页全屏', '', 2200); }
+          } else {
+            showBanner('当前浏览器不支持网页全屏', '', 2200);
+          }
         }
       });
     }
@@ -1121,6 +1127,10 @@
       if (dx * dx + dy * dy > 16) S.aimAngle = Math.atan2(dy, dx);
     }
 
+    function haptic(ms) {
+      try { if (S.isMobile && navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+    }
+
     function updateJoy(clientX, clientY) {
       var dx = clientX - joyCx;
       var dy = clientY - joyCy;
@@ -1129,17 +1139,20 @@
       var kx = dist > 0.01 ? (dx / dist) * clamped : 0;
       var ky = dist > 0.01 ? (dy / dist) * clamped : 0;
       if (el.joyKnob) el.joyKnob.style.transform = 'translate3d(' + kx.toFixed(1) + 'px,' + ky.toFixed(1) + 'px,0)';
-      // 死区判定 + 8 方向量化（sin 22.5° ≈ 0.3827）
-      if (dist < joyMaxR * 0.2) {
+      // 14% 柔和死区 + 360° 丝滑连续模拟摇杆（彻底告别生硬 8 方向卡顿）
+      var dead = joyMaxR * 0.14;
+      if (dist < dead) {
         S.touchMoveX = 0; S.touchMoveY = 0; S.touchSprint = false;
         if (el.joyZone) el.joyZone.classList.remove('sprinting');
         return;
       }
       var nx = dx / dist, ny = dy / dist;
-      S.touchMoveX = Math.abs(nx) > 0.38 ? (nx > 0 ? 1 : -1) : 0;
-      S.touchMoveY = Math.abs(ny) > 0.38 ? (ny > 0 ? 1 : -1) : 0;
+      var mag = Math.min(1, (dist - dead) / Math.max(1, joyMaxR - dead));
+      S.touchMoveX = nx * mag;
+      S.touchMoveY = ny * mag;
       // 推到摇杆边界自动触发加速，拉回边界内自动取消
-      var sprinting = dist >= joyMaxR * 0.92;
+      var sprinting = dist >= joyMaxR * 0.88;
+      if (sprinting && !S.touchSprint) haptic(10);
       S.touchSprint = sprinting;
       if (el.joyZone) el.joyZone.classList.toggle('sprinting', sprinting);
       // 若右手未划屏瞄准且未按住开火/高射炮摇杆，炮管才跟随左手移动方向
@@ -1158,9 +1171,12 @@
         if (!t) return;
         joyTouchId = t.identifier;
         var rect = el.joyZone.getBoundingClientRect();
-        joyCx = rect.left + rect.width / 2;
-        joyCy = rect.top + rect.height / 2;
-        joyMaxR = Math.max(30, rect.width * 0.28);
+        // 浮动摇杆原点：以拇指落点微调为中心，避免手指一碰坦克就突然乱窜
+        var rCx = rect.left + rect.width / 2;
+        var rCy = rect.top + rect.height / 2;
+        joyCx = Math.max(rCx - 18, Math.min(rCx + 18, t.clientX));
+        joyCy = Math.max(rCy - 18, Math.min(rCy + 18, t.clientY));
+        joyMaxR = Math.max(30, rect.width * 0.30);
         el.joyZone.classList.add('active');
         updateJoy(t.clientX, t.clientY);
       }, { passive: false });
@@ -1193,8 +1209,8 @@
       if (!btnEl) return;
       var touchId = null;
       var cx = 0, cy = 0;
-      var MAX_R = 24;
-      var DEAD_R = 8;
+      var MAX_R = 26;
+      var DEAD_R = 5;
 
       function applyDrag(t) {
         var dx = t.clientX - cx;
@@ -1358,7 +1374,10 @@
     }
 
     // 差分智能节流：方向/冲刺突变立即上报（>=16ms），常规操作 20Hz（50ms），完全静止时降频至 4Hz（250ms）心跳
-    var dirChanged = !lastSentInput.init || mx !== lastSentInput.mx || my !== lastSentInput.my || sprint !== lastSentInput.sprint;
+    var dirChanged = !lastSentInput.init
+      || Math.abs(mx - lastSentInput.mx) > 0.05
+      || Math.abs(my - lastSentInput.my) > 0.05
+      || sprint !== lastSentInput.sprint;
     var aimChanged = Math.abs(S.aimAngle - lastSentInput.aim) > 0.015;
     var elapsed = nowInput - lastInputSendAt;
     if (dirChanged) {
@@ -1708,7 +1727,14 @@
     var artRemaining = Math.max(0, artCd - (now - S.lastArtilleryAt));
     setCooldown(el.bulletCdFill, el.bulletCdText, shootRemaining, shootInterval);
     setCooldown(el.artCdFill, el.artCdText, artRemaining, artCd);
-    // 同步手机端高射炮按钮冷却显示
+    // 同步手机端开火与高射炮摇杆按钮倒计时
+    if (el.btnFire) {
+      var fireCooling = shootRemaining > 0;
+      if (el.btnFire.classList.contains('cooling') !== fireCooling) {
+        el.btnFire.classList.toggle('cooling', fireCooling);
+      }
+      _setText(el.btnFireCd, fireCooling ? (shootRemaining / 1000).toFixed(1) + 's' : '');
+    }
     if (el.btnArtillery) {
       var cooling = artRemaining > 0;
       if (el.btnArtillery.classList.contains('cooling') !== cooling) {
@@ -1716,48 +1742,38 @@
       }
       _setText(el.btnArtCd, cooling ? (artRemaining / 1000).toFixed(1) + 's' : '');
     }
-    // 反弹增益：永久有效、死亡清零，不再显示倒计时
+    // 精简增益效果文字（移动端直接以小字标签展示在小地图下方）
     var bonus = self.bonusBounces || 0;
     _setHidden(el.bounceBuff, !(bonus > 0));
-    if (bonus > 0) {
-      _setText(el.bounceBuff, '反弹 +' + bonus +
-        '（当前上限 ' + (self.maxBounces || 0) + '） · 永久 / 死亡重置');
-    }
-    // 穿墙术：服务端下发到期时间，重复拾取叠加时长
+    if (bonus > 0) _setText(el.bounceBuff, '反弹 ×' + (self.maxBounces || bonus));
     var phaseRemain = Math.max(0, (self.phaseUntil || 0) - now);
     var phasedOn = !!(self.phased && phaseRemain > 0);
     _setHidden(el.phaseBuff, !phasedOn);
-    if (phasedOn) _setText(el.phaseBuff, '穿墙术 · 剩余 ' + Math.ceil(phaseRemain / 1000) + 's');
-    // 护盾：服务端下发层数，每层抵挡一次伤害
+    if (phasedOn) _setText(el.phaseBuff, '穿墙 ' + Math.ceil(phaseRemain / 1000) + 's');
     var shield = self.shield || 0;
     _setHidden(el.shieldBuff, !(shield > 0));
-    if (shield > 0) _setText(el.shieldBuff, '护盾 ×' + shield + ' · 抵挡伤害');
-    // V11 霰弹：服务端下发到期时间，重复拾取叠加时长
+    if (shield > 0) _setText(el.shieldBuff, '护盾 ×' + shield);
     var spreadRemain = Math.max(0, (self.spreadUntil || 0) - now);
     var spreadOn = !!(self.spreading && spreadRemain > 0);
     _setHidden(el.spreadBuff, !spreadOn);
-    if (spreadOn) _setText(el.spreadBuff, '霰弹 · 三发扇形 · 剩余 ' + Math.ceil(spreadRemain / 1000) + 's');
-    // V11 高射炮急速：服务端下发到期时间，冷却 1s，重复拾取叠加时长
+    if (spreadOn) _setText(el.spreadBuff, '散射 ' + Math.ceil(spreadRemain / 1000) + 's');
     var rapidRemain = Math.max(0, (self.rapidUntil || 0) - now);
     var rapidOn = !!(self.rapid && rapidRemain > 0);
     _setHidden(el.rapidBuff, !rapidOn);
-    if (rapidOn) _setText(el.rapidBuff, '高射炮急速 · CD 1s · 剩余 ' + Math.ceil(rapidRemain / 1000) + 's');
-    // V13 生命强化：最大生命已提升，死亡重置，不显示倒计时
+    if (rapidOn) _setText(el.rapidBuff, '急速 ' + Math.ceil(rapidRemain / 1000) + 's');
     var bonusHp = Math.max(0, maxHp - S.config.gameConfig.tank.maxHealth);
     _setHidden(el.healthBuff, !(bonusHp > 0));
-    if (bonusHp > 0) _setText(el.healthBuff, '生命强化 +' + bonusHp + ' · 上限 ' + maxHp + '（死亡重置）');
-    // V13 连射：服务端下发到期时间，重复拾取叠加时长
+    if (bonusHp > 0) _setText(el.healthBuff, '血上限 +' + bonusHp);
     var burstRemain = Math.max(0, (self.burstUntil || 0) - now);
     var burstOn = !!(self.bursting && burstRemain > 0);
     _setHidden(el.burstBuff, !burstOn);
-    if (burstOn) _setText(el.burstBuff, '连射 · 三连发 · 剩余 ' + Math.ceil(burstRemain / 1000) + 's');
-    // 巨型炮弹：弹丸加粗放大（死亡/到期清除）
+    if (burstOn) _setText(el.burstBuff, '连射 ' + Math.ceil(burstRemain / 1000) + 's');
     if (!self.alive || !self.giant) S.giantUntilLocal = 0;
     var giantRemain = Math.max(0, S.giantUntilLocal - now);
     var giantOn = !!(self.giant && self.alive);
     _setHidden(el.giantBuff, !giantOn);
     if (giantOn) {
-      _setText(el.giantBuff, giantRemain > 0 ? ('巨型炮弹 · 剩余 ' + Math.ceil(giantRemain / 1000) + 's') : '巨型炮弹 · 生效中');
+      _setText(el.giantBuff, giantRemain > 0 ? ('巨弹 ' + Math.ceil(giantRemain / 1000) + 's') : '巨弹');
     }
   }
 
