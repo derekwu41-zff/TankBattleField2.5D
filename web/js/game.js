@@ -112,9 +112,10 @@
     lastTouchAt: 0,
     // 高射炮特效（飞行弹道 + 爆炸）
     fx: [],
-    // 死亡（手动复活控制）
+    // 死亡（手动复活控制，先展示 2s 战场死亡画面再弹结算面板）
     isDead: false,
     deadUntil: 0,
+    deadModalTimer: null,
     // 连杀军衔表 (playerId -> streak) & 宿敌 ID & 击杀播报队列 & 黄金空投
     bountyMap: Object.create(null),
     nemesisId: null,
@@ -263,6 +264,7 @@
     global.TankAudio.silence();
     S.authed = false;
     S.joined = false;
+    if (S.deadModalTimer) { clearTimeout(S.deadModalTimer); S.deadModalTimer = null; }
     S.isDead = false;
     S.myId = null;
     el.hud.classList.add('hidden');
@@ -1872,9 +1874,16 @@
       el.btnRespawn.disabled = true;
       el.btnRespawn.textContent = Math.ceil(respawnMs / 1000) + ' 秒后可重新部署';
     }
-    el.dead.classList.remove('hidden');
+    // 阵亡后先保留 2 秒战场死亡状态（坦克歪倒/碎裂），再弹出结算面板
+    if (S.deadModalTimer) { clearTimeout(S.deadModalTimer); S.deadModalTimer = null; }
+    el.dead.classList.add('hidden');
+    S.deadModalTimer = setTimeout(function () {
+      S.deadModalTimer = null;
+      if (S.isDead && S.joined) el.dead.classList.remove('hidden');
+    }, 2000);
   }
   function hideDead() {
+    if (S.deadModalTimer) { clearTimeout(S.deadModalTimer); S.deadModalTimer = null; }
     S.isDead = false;
     S.deadUntil = 0;
     el.dead.classList.add('hidden');

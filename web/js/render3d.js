@@ -674,29 +674,35 @@
     }
     for (k in this._pickups) if (!seen[k]) { this.scene.remove(this._pickups[k].group); delete this._pickups[k]; }
 
-    // 6) 黄金空投 3D 宝箱 / 光柱
+    // 6) 精细 3D 黄金空投（高空红白降落伞摇曳空降 -> 落地黄金装甲补给箱 + 悬浮星徽）
     if (state.airdrop && (state.airdrop.phase === 'incoming' || state.airdrop.phase === 'landed')) {
       if (!this._airdropGroup) {
-        var adg = new THREE.Group();
-        var beamM = new THREE.Mesh(
-          new THREE.CylinderGeometry(24, 32, 320, 16, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
-        );
-        beamM.position.y = 160;
-        var crateM = new THREE.Mesh(
-          new THREE.BoxGeometry(34, 30, 34),
-          new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.3, roughness: 0.35, metalness: 0.4 })
-        );
-        crateM.position.y = 16; crateM.castShadow = true;
-        adg.add(beamM); adg.add(crateM);
-        this.scene.add(adg);
-        this._airdropGroup = { group: adg, beam: beamM, crate: crateM };
+        this._airdropGroup = A.createAirdropMesh();
+        this.scene.add(this._airdropGroup.group);
       }
-      this._airdropGroup.group.visible = true;
-      this._airdropGroup.group.position.set(state.airdrop.x, 0, state.airdrop.y);
-      this._airdropGroup.crate.visible = state.airdrop.phase === 'landed';
-      this._airdropGroup.crate.rotation.y = now * 0.0015;
-      this._airdropGroup.beam.material.opacity = state.airdrop.phase === 'incoming' ? (0.16 + 0.16 * Math.sin(now * 0.01)) : 0.14;
+      var ad = this._airdropGroup;
+      ad.group.visible = true;
+      ad.group.position.set(state.airdrop.x, 0, state.airdrop.y);
+      ad.targetRing.scale.setScalar(1 + Math.sin(now * 0.008) * 0.12);
+      if (state.airdrop.phase === 'incoming') {
+        var remAd = Math.max(0, (state.airdrop.landAt || now) - now);
+        var prog = Math.max(0, Math.min(1, 1 - remAd / 5000));
+        ad.dropBody.position.y = 14 + (1 - prog) * 260;
+        ad.dropBody.rotation.z = Math.sin(now * 0.0055) * 0.14 * (1 - prog);
+        ad.dropBody.rotation.y = now * 0.0008;
+        ad.chuteGrp.visible = true;
+        ad.starCrest.visible = false;
+        ad.beam.material.opacity = 0.16 + 0.16 * Math.sin(now * 0.01);
+      } else {
+        ad.dropBody.position.y = 14;
+        ad.dropBody.rotation.z = 0;
+        ad.dropBody.rotation.y = now * 0.0014;
+        ad.chuteGrp.visible = false;
+        ad.starCrest.visible = true;
+        ad.starCrest.rotation.y = now * 0.004;
+        ad.starCrest.position.y = 28 + Math.sin(now * 0.005) * 3;
+        ad.beam.material.opacity = 0.14;
+      }
     } else if (this._airdropGroup) {
       this._airdropGroup.group.visible = false;
     }

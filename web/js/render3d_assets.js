@@ -1026,6 +1026,108 @@
     return { group: g, bladePivot: bladePivot };
   }
 
+  /** 创建精细 3D 黄金空投补给箱（高空红白条纹降落伞 + 铁角加固黄金装甲箱 + 发光锁扣 + 悬浮星徽 + 地面信标环） */
+  function createAirdropMesh() {
+    var root = new THREE.Group();
+
+    // 1) 冲天金色信号光柱 + 地面脉冲落点环
+    var beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(18, 28, 340, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+    );
+    beam.position.y = 170;
+    root.add(beam);
+
+    var targetRing = new THREE.Mesh(
+      new THREE.RingGeometry(24, 33, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    targetRing.rotation.x = -Math.PI / 2;
+    targetRing.position.y = 2.2;
+    root.add(targetRing);
+
+    // 2) 空投本体组（降落期从高空摇曳降落，落地后原地缓慢旋转）
+    var dropBody = new THREE.Group();
+    dropBody.position.y = 14;
+    root.add(dropBody);
+
+    var goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.24, roughness: 0.32, metalness: 0.45 });
+    var lidMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.28, roughness: 0.28, metalness: 0.5 });
+    var ironMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.55 });
+    var lockMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.85, roughness: 0.15 });
+
+    // 主黄金补给箱体 + 阶梯顶盖 + 四角黑铁护柱 + 加固绑带 + 发光锁扣
+    var box = new THREE.Mesh(new THREE.BoxGeometry(32, 22, 28), goldMat);
+    box.castShadow = true; box.receiveShadow = true;
+    var lid = new THREE.Mesh(new THREE.BoxGeometry(35, 5.5, 31), lidMat);
+    lid.position.y = 12.5; lid.castShadow = true;
+    var strap1 = new THREE.Mesh(new THREE.BoxGeometry(33.6, 24, 4.5), ironMat);
+    var strap2 = new THREE.Mesh(new THREE.BoxGeometry(4.5, 24, 29.6), ironMat);
+    var lockF = new THREE.Mesh(new THREE.BoxGeometry(8, 7, 3), lockMat);
+    lockF.position.set(0, 6, 14.8);
+    var lockB = new THREE.Mesh(new THREE.BoxGeometry(8, 7, 3), lockMat);
+    lockB.position.set(0, 6, -14.8);
+    dropBody.add(box, lid, strap1, strap2, lockF, lockB);
+
+    // 四角黑铁加固包角
+    var cornerGeo = new THREE.BoxGeometry(4.2, 24, 4.2);
+    [[-15, -13], [15, -13], [-15, 13], [15, 13]].forEach(function (c) {
+      var cr = new THREE.Mesh(cornerGeo, ironMat);
+      cr.position.set(c[0], 0, c[1]);
+      dropBody.add(cr);
+    });
+
+    // 落地后箱顶悬浮旋转金色星徽
+    var starCrest = new THREE.Mesh(
+      new THREE.OctahedronGeometry(7.5, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.75, roughness: 0.18 })
+    );
+    starCrest.position.y = 28;
+    starCrest.visible = false;
+    dropBody.add(starCrest);
+
+    // 3) 高空降落期专用：卡通红白条纹半球降落伞 + 4 根斜拉伞绳
+    var chuteGrp = new THREE.Group();
+    chuteGrp.position.y = 14;
+    var canopyRed = new THREE.Mesh(
+      new THREE.SphereGeometry(28, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.65, side: THREE.DoubleSide })
+    );
+    canopyRed.position.y = 32;
+    canopyRed.castShadow = true;
+    chuteGrp.add(canopyRed);
+
+    // 4 道奶油白条纹装饰弧片 + 顶部小伞帽
+    var creamStripeMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.6 });
+    for (var s = 0; s < 4; s++) {
+      var stripe = new THREE.Mesh(
+        new THREE.SphereGeometry(28.4, 8, 8, (s * Math.PI) / 2, Math.PI / 4, 0, Math.PI * 0.51),
+        creamStripeMat
+      );
+      stripe.position.y = 32;
+      chuteGrp.add(stripe);
+    }
+    var ropeMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+    var ropeGeo = new THREE.CylinderGeometry(0.65, 0.65, 36, 5);
+    [[-12, -10], [12, -10], [-12, 10], [12, 10]].forEach(function (rp) {
+      var rope = new THREE.Mesh(ropeGeo, ropeMat);
+      rope.position.set(rp[0] * 1.45, 17, rp[1] * 1.45);
+      rope.rotation.z = rp[0] > 0 ? -0.32 : 0.32;
+      rope.rotation.x = rp[1] > 0 ? 0.28 : -0.28;
+      chuteGrp.add(rope);
+    });
+    dropBody.add(chuteGrp);
+
+    return {
+      group: root,
+      beam: beam,
+      targetRing: targetRing,
+      dropBody: dropBody,
+      chuteGrp: chuteGrp,
+      starCrest: starCrest
+    };
+  }
+
   /** 创建精细泥沼区（纹理泥地 + 边缘鹅卵石 + 泥泡） */
   function createMudZoneMesh(r) {
     var sh = getShared();
@@ -1059,6 +1161,7 @@
     createIceZoneMesh: createIceZoneMesh,
     createPortalMesh: createPortalMesh,
     createLandmarkMesh: createLandmarkMesh,
+    createAirdropMesh: createAirdropMesh,
     createMudZoneMesh: createMudZoneMesh
   };
 })(window);

@@ -1683,12 +1683,12 @@ export class GameRoom {
   }
   private _lastStatusSig = '';
 
-  /** 定时全图黄金空投：每 65 秒一次，提前 5 秒预告落点，落地后给予强力组合 Buff。 */
+  /** 定时全图黄金空投：首轮 18 秒降临，之后每 35 秒一次，提前 5 秒预告落点，落地后给予强力组合 Buff。 */
   private updateAirdrop(now: number): void {
     if (this.players.size === 0) return;
     if (!this.airdrop) {
       if (this.nextAirdropAt === 0) {
-        this.nextAirdropAt = now + 35000; // 首轮开服/有人进入后 35 秒降临，之后每 65 秒一次
+        this.nextAirdropAt = now + 18000;
         return;
       }
       if (now < this.nextAirdropAt) return;
@@ -1732,7 +1732,7 @@ export class GameRoom {
     if (now >= ad.expireAt) {
       this.broadcast(MsgType.AIRDROP_EVENT, { phase: 'expired', id: ad.id });
       this.airdrop = null;
-      this.nextAirdropAt = now + 65000;
+      this.nextAirdropAt = now + 35000;
       return;
     }
 
@@ -1753,7 +1753,7 @@ export class GameRoom {
           playerId: p.id, nickname: p.nickname,
         });
         this.airdrop = null;
-        this.nextAirdropAt = now + 65000;
+        this.nextAirdropAt = now + 35000;
         return;
       }
     }
