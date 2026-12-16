@@ -507,8 +507,8 @@ input[type="text"], textarea { cursor: text; }
 }
 .joy-zone {
   position: fixed;
-  left: max(16px, env(safe-area-inset-left));
-  bottom: max(16px, env(safe-area-inset-bottom));
+  left: calc(max(16px, env(safe-area-inset-left)) + 16px);
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 16px);
   width: 138px; height: 138px;
   display: flex; align-items: center; justify-content: center;
   pointer-events: auto;
@@ -517,34 +517,34 @@ input[type="text"], textarea { cursor: text; }
 .joy-base {
   position: relative;
   width: 112px; height: 112px; border-radius: 50%;
-  background: rgba(27, 30, 35, 0.14);
-  border: 2px solid rgba(27, 30, 35, 0.30);
+  background: rgba(27, 30, 35, 0.06);
+  border: 2px solid rgba(255, 255, 255, 0.30);
   display: flex; align-items: center; justify-content: center;
   transition: background .12s, border-color .12s;
 }
 .joy-zone.active .joy-base {
-  background: rgba(217, 119, 6, 0.16);
-  border-color: rgba(217, 119, 6, 0.65);
+  background: rgba(217, 119, 6, 0.10);
+  border-color: rgba(217, 119, 6, 0.48);
 }
 .joy-zone.sprinting .joy-base {
-  background: rgba(29, 78, 216, 0.18);
-  border-color: rgba(29, 78, 216, 0.85);
+  background: rgba(29, 78, 216, 0.12);
+  border-color: rgba(29, 78, 216, 0.62);
 }
 .joy-knob {
   width: 46px; height: 46px; border-radius: 50%;
-  background: rgba(217, 119, 6, 0.58);
-  border: 2px solid rgba(255, 255, 255, 0.82);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  background: rgba(217, 119, 6, 0.32);
+  border: 2px solid rgba(255, 255, 255, 0.52);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   transform: translate3d(0, 0, 0);
   will-change: transform;
 }
-.joy-zone.active .joy-knob { background: rgba(217, 119, 6, 0.84); }
-.joy-zone.sprinting .joy-knob { background: rgba(29, 78, 216, 0.86); }
+.joy-zone.active .joy-knob { background: rgba(217, 119, 6, 0.58); }
+.joy-zone.sprinting .joy-knob { background: rgba(29, 78, 216, 0.62); }
 
 .touch-actions {
   position: fixed;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
+  right: calc(max(16px, env(safe-area-inset-right)) + 16px);
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 16px);
   width: 170px; height: 158px;
   pointer-events: none;
   touch-action: none;
@@ -555,11 +555,11 @@ input[type="text"], textarea { cursor: text; }
   touch-action: none;
   border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font: inherit; font-weight: 900; color: #fff;
+  font: inherit; font-weight: 900; color: rgba(255, 255, 255, 0.90);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  border: 2px solid rgba(255, 255, 255, 0.58);
-  border-bottom: 4px solid rgba(43, 36, 29, 0.32);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.16);
+  border: 1.8px solid rgba(255, 255, 255, 0.38);
+  border-bottom: 3px solid rgba(43, 36, 29, 0.22);
+  box-shadow: none;
   transition: transform .08s, opacity .12s, background .12s;
   outline: none;
 }
@@ -586,28 +586,28 @@ input[type="text"], textarea { cursor: text; }
 .tbtn-fire {
   right: 2px; bottom: 31px;
   width: 76px; height: 76px;
-  background: rgba(217, 119, 6, 0.40);
+  background: rgba(217, 119, 6, 0.25);
 }
 .tbtn-fire .tbtn-label { font-size: 15px; }
-.tbtn-fire.active { background: rgba(217, 119, 6, 0.72); }
+.tbtn-fire.active { background: rgba(217, 119, 6, 0.55); }
 
 .tbtn-art {
   right: 90px; bottom: 31px;
   width: 76px; height: 76px;
-  background: rgba(200, 30, 30, 0.40);
+  background: rgba(200, 30, 30, 0.25);
 }
 .tbtn-art .tbtn-label { font-size: 14px; }
-.tbtn-art.active { background: rgba(200, 30, 30, 0.72); }
-.tbtn-art.cooling { background: rgba(80, 86, 94, 0.30); border-color: rgba(255, 255, 255, 0.35); }
+.tbtn-art.active { background: rgba(200, 30, 30, 0.55); }
+.tbtn-art.cooling { background: rgba(80, 86, 94, 0.18); border-color: rgba(255, 255, 255, 0.24); }
 
 .tbtn-emote {
   right: 16px; bottom: 118px;
   width: 40px; height: 40px;
   font-size: 17px;
-  background: rgba(252, 251, 247, 0.46);
+  background: rgba(252, 251, 247, 0.30);
   color: var(--ink);
   text-shadow: none;
-  border-color: rgba(27, 30, 35, 0.22);
+  border-color: rgba(27, 30, 35, 0.18);
 }
 .emote-bar {
   position: absolute; right: 62px; bottom: 120px;
@@ -757,15 +757,15 @@ body.is-mobile .kf-item { font-size: 10px; padding: 2px 7px; }
   }
   body.is-mobile .joy-zone {
     width: 122px; height: 122px;
-    left: calc(max(14px, env(safe-area-inset-left)) + 34px);
-    bottom: max(14px, env(safe-area-inset-bottom));
+    left: calc(max(14px, env(safe-area-inset-left)) + 64px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 16px);
   }
   body.is-mobile .joy-base { width: 98px; height: 98px; }
   body.is-mobile .joy-knob { width: 42px; height: 42px; }
   body.is-mobile .touch-actions {
     width: 166px; height: 132px;
-    right: calc(max(14px, env(safe-area-inset-right)) + 34px);
-    bottom: max(14px, env(safe-area-inset-bottom));
+    right: calc(max(14px, env(safe-area-inset-right)) + 64px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 16px);
   }
   body.is-mobile .tbtn-fire { width: 72px; height: 72px; right: 2px; bottom: 25px; }
   body.is-mobile .tbtn-art { width: 72px; height: 72px; right: 86px; bottom: 25px; }
