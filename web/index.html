@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Tank Battle · 坦克大战</title>
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+
+<!-- 游戏画布 -->
+<canvas id="game"></canvas>
+
+<!-- 顶部 HUD -->
+<div id="hud" class="hud hidden">
+  <div class="hud-left">
+    <div class="hud-title">坦克大战</div>
+    <div id="stats" class="stats">
+      <span class="s-hp">生命 <b id="st-hp">3</b></span>
+      <span class="s-kill">击杀 <b id="st-kill">0</b></span>
+      <span class="s-death">阵亡 <b id="st-death">0</b></span>
+      <span class="s-survive">存活 <b id="st-survive">0s</b></span>
+      <span class="s-online">在线 <b id="st-online">0</b></span>
+    </div>
+  </div>
+  <div id="hud-right" class="hud-right">
+    <div class="panel-head">
+      <span class="panel-head-title">实时战况</span>
+      <span class="head-btns">
+        <button id="btn-lb-toggle" class="mini-btn lb-toggle-btn" type="button" title="展开/收起榜单">榜</button>
+        <button id="btn-help" class="mini-btn" type="button" title="游戏菜单 / 道具图鉴 (ESC)">菜单</button>
+        <button id="btn-perm" class="mini-btn" type="button">总榜</button>
+      </span>
+    </div>
+    <ol id="lb-live" class="lb-list"><li class="lb-empty">加载中…</li></ol>
+  </div>
+</div>
+
+<!-- 左下角小地图：仅显示自己与障碍物 -->
+<div id="minimap-box" class="minimap-box hidden">
+  <div class="minimap-title">小地图</div>
+  <canvas id="minimap"></canvas>
+</div>
+
+<!-- 右下角战斗状态：生命值数值 + 子弹/高射炮冷却进度 -->
+<div id="combat-panel" class="combat-panel hidden">
+  <div class="combat-title">战斗状态</div>
+  <div class="hp-row">
+    <span>生命值</span>
+    <strong id="hp-value">3 / 3</strong>
+  </div>
+  <div class="cd-row">
+    <span class="cd-label">子弹</span>
+    <div class="cd-track"><div id="bullet-cd-fill" class="cd-fill"></div></div>
+    <span id="bullet-cd-text" class="cd-text">就绪</span>
+  </div>
+  <div class="cd-row">
+    <span class="cd-label">高射炮</span>
+    <div class="cd-track"><div id="artillery-cd-fill" class="cd-fill artillery"></div></div>
+    <span id="artillery-cd-text" class="cd-text">就绪</span>
+  </div>
+  <div id="bounce-buff" class="bounce-buff hidden">反弹强化 +1 · 永久（死亡重置）</div>
+  <div id="phase-buff" class="phase-buff hidden">穿墙术 · 剩余 30s</div>
+  <div id="shield-buff" class="shield-buff hidden">护盾 ×1 · 抵挡伤害</div>
+  <div id="spread-buff" class="spread-buff hidden">霰弹 · 三发扇形 · 剩余 30s</div>
+  <div id="rapid-buff" class="rapid-buff hidden">高射炮急速 · CD 1s · 剩余 30s</div>
+  <div id="health-buff" class="health-buff hidden">生命强化 · 上限提升（死亡重置）</div>
+  <div id="burst-buff" class="burst-buff hidden">连射 · 三连发 · 剩余 30s</div>
+  <div id="giant-buff" class="giant-buff hidden">巨型炮弹 · 剩余 30s</div>
+</div>
+
+<!-- 底部提示 -->
+<div id="tip" class="tip hidden">WASD 移动 &nbsp;·&nbsp; Shift 加速 &nbsp;·&nbsp; 鼠标瞄准 &nbsp;·&nbsp; 空格/左键射击 &nbsp;·&nbsp; <b>E/右键 高射炮</b> &nbsp;·&nbsp; <b>1~4 表情</b> &nbsp;·&nbsp; <b>ESC 菜单</b>（换坦克 / 改昵称 / 图鉴）</div>
+
+<!-- 实时击杀播报 + 全图事件横幅（赏金/连杀/空投） -->
+<div id="event-banner" class="event-banner hidden"></div>
+<div id="kill-feed" class="kill-feed hidden"></div>
+
+<!-- 手机端透明虚拟控件（仅检测到手机端且进入战场后显示） -->
+<div id="mobile-controls" class="mobile-controls hidden" aria-label="触屏控制">
+  <div id="joy-zone" class="joy-zone">
+    <div id="joy-base" class="joy-base">
+      <div id="joy-knob" class="joy-knob"></div>
+    </div>
+  </div>
+  <div class="touch-actions">
+    <div id="emote-bar" class="emote-bar hidden">
+      <button type="button" class="em-btn" data-em="😎">😎</button>
+      <button type="button" class="em-btn" data-em="😂">😂</button>
+      <button type="button" class="em-btn" data-em="🔥">🔥</button>
+      <button type="button" class="em-btn" data-em="😱">😱</button>
+    </div>
+    <button id="btn-emote-toggle" class="tbtn tbtn-emote" type="button">😊</button>
+    <button id="btn-artillery" class="tbtn tbtn-art" type="button">
+      <span class="tbtn-label">高射炮</span>
+      <span id="btn-art-cd" class="tbtn-cd"></span>
+    </button>
+    <button id="btn-fire" class="tbtn tbtn-fire" type="button">
+      <span class="tbtn-label">开火</span>
+    </button>
+  </div>
+</div>
+
+<!-- 死亡结算面板（手动点击复活） -->
+<div id="dead" class="dead hidden">
+  <div class="dead-box">
+    <div class="dead-kicker">VEHICLE DESTROYED</div>
+    <div class="dead-title">战车损毁</div>
+    <div id="dead-killer" class="dead-killer"></div>
+    <div class="dead-metrics">
+      <div class="dm-cell"><span class="dm-label">本次存活</span><b id="dead-surv">00:00</b></div>
+      <div class="dm-cell"><span class="dm-label">本次连杀</span><b id="dead-streak">0</b></div>
+      <div class="dm-cell"><span class="dm-label">本局总杀</span><b id="dead-total">0</b></div>
+    </div>
+    <div class="dead-actions">
+      <button id="btn-respawn" class="btn-respawn" type="button" disabled>3 秒后可重新部署</button>
+      <button id="btn-dead-menu" class="btn-dead-menu" type="button">更换坦克</button>
+    </div>
+  </div>
+</div>
+
+<!-- 昵称输入 / 连接层 -->
+<div id="lobby" class="overlay">
+  <div class="card">
+    <h1 class="logo">TANK<span>BATTLE</span></h1>
+    <p class="tagline">大型开放地图 · 实时多人对战 · 反弹炮弹</p>
+    <div id="conn-status" class="conn-status">正在连接服务器…</div>
+    <div class="custom-section">
+      <div class="custom-label">选择坦克流派</div>
+      <div id="class-picker" class="class-picker">
+        <button type="button" class="cls-btn active" data-class="balanced">
+          <b>均衡型</b><span>血3 · 全能</span>
+        </button>
+        <button type="button" class="cls-btn" data-class="assault">
+          <b>突击型</b><span>血2 · 高速快射</span>
+        </button>
+        <button type="button" class="cls-btn" data-class="heavy">
+          <b>重装型</b><span>血5 · 大范围炮</span>
+        </button>
+      </div>
+      <div class="custom-label">选择坦克涂装</div>
+      <div id="skin-picker" class="skin-picker">
+        <button type="button" class="skin-dot active" data-skin="amber" title="琥珀金" style="background:#e8941d"></button>
+        <button type="button" class="skin-dot" data-skin="crimson" title="烈焰红" style="background:#e53935"></button>
+        <button type="button" class="skin-dot" data-skin="emerald" title="翡翠绿" style="background:#2e7d32"></button>
+        <button type="button" class="skin-dot" data-skin="cobalt" title="深海蓝" style="background:#1e88e5"></button>
+        <button type="button" class="skin-dot" data-skin="violet" title="霓虹紫" style="background:#8e24aa"></button>
+        <button type="button" class="skin-dot" data-skin="obsidian" title="曜石黑" style="background:#37474f"></button>
+      </div>
+    </div>
+    <form id="join-form" class="join-form">
+      <input id="nickname" type="text" maxlength="20" autocomplete="off"
+             placeholder="输入昵称" value="">
+      <button type="submit" id="join-btn">进入战场</button>
+    </form>
+    <div class="hint">无需注册 · 身份自动保存在本机浏览器</div>
+    <div id="error-msg" class="error-msg"></div>
+  </div>
+</div>
+
+<!-- 永久排行榜面板（击杀榜与存活榜相互独立，各前 20） -->
+<div id="perm-panel" class="overlay hidden">
+  <div class="card wide">
+    <div class="panel-title-row">
+      <h2 class="panel-title">历史总排行榜</h2>
+      <button id="btn-close-perm" class="mini-btn" type="button">关闭</button>
+    </div>
+    <div class="lb-tabs">
+      <button id="tab-kill" class="lb-tab active" type="button">击杀榜 · 前20</button>
+      <button id="tab-survival" class="lb-tab" type="button">存活榜 · 前20</button>
+    </div>
+    <div class="lb-cols-head"><span>名次</span><span>玩家</span><span id="lb-metric-head">击杀 / 阵亡</span></div>
+    <ol id="lb-perm" class="lb-list big"><li class="lb-empty">加载中…</li></ol>
+    <div id="self-rank" class="self-rank"></div>
+  </div>
+</div>
+
+<!-- 游戏菜单面板（ESC 打开：角色设置 + 道具图鉴）-->
+<div id="help-panel" class="overlay hidden">
+  <div class="card guide">
+    <div class="panel-title-row">
+      <h2 class="panel-title">游戏菜单</h2>
+      <button id="btn-close-help" class="mini-btn" type="button">关闭 (ESC)</button>
+    </div>
+
+    <div class="esc-profile-box">
+      <div class="esc-sec-title">角色与坦克设置（即时生效）</div>
+      <form id="esc-profile-form" class="esc-form">
+        <div class="esc-nick-row">
+          <input id="esc-nickname" type="text" maxlength="20" autocomplete="off" placeholder="输入新昵称">
+          <button type="submit" id="esc-save-btn">保存并进入游戏</button>
+        </div>
+        <div class="custom-label">切换坦克流派</div>
+        <div id="esc-class-picker" class="class-picker">
+          <button type="button" class="cls-btn" data-class="balanced"><b>均衡型</b><span>血3 · 全能</span></button>
+          <button type="button" class="cls-btn" data-class="assault"><b>突击型</b><span>血2 · 高速快射</span></button>
+          <button type="button" class="cls-btn" data-class="heavy"><b>重装型</b><span>血5 · 大范围炮</span></button>
+        </div>
+        <div class="custom-label">切换坦克涂装</div>
+        <div id="esc-skin-picker" class="skin-picker">
+          <button type="button" class="skin-dot" data-skin="amber" title="琥珀金" style="background:#e8941d"></button>
+          <button type="button" class="skin-dot" data-skin="crimson" title="烈焰红" style="background:#e53935"></button>
+          <button type="button" class="skin-dot" data-skin="emerald" title="翡翠绿" style="background:#2e7d32"></button>
+          <button type="button" class="skin-dot" data-skin="cobalt" title="深海蓝" style="background:#1e88e5"></button>
+          <button type="button" class="skin-dot" data-skin="violet" title="霓虹紫" style="background:#8e24aa"></button>
+          <button type="button" class="skin-dot" data-skin="obsidian" title="曜石黑" style="background:#37474f"></button>
+        </div>
+        <div id="esc-msg" class="esc-msg"></div>
+      </form>
+    </div>
+
+    <div class="esc-sec-title" style="margin-top:14px">段位晋升说明（单命连杀累计，阵亡重置）</div>
+    <div class="rank-guide-grid">
+      <div class="rg-item"><span class="rk rk-rookie">新锐</span><b>1 杀</b><span>解锁段位徽章</span></div>
+      <div class="rg-item"><span class="rk rk-elite">精英</span><b>2 杀</b><span>移速 +5%</span></div>
+      <div class="rg-item"><span class="rk rk-hunter">猎手</span><b>3 杀</b><span>移速 +6% · 列入赏金</span></div>
+      <div class="rg-item"><span class="rk rk-ace">王牌</span><b>5 杀</b><span>移速 +8% · 射速 +8%</span></div>
+      <div class="rg-item"><span class="rk rk-cmd">统帅</span><b>7 杀</b><span>移速 +10% · 射速 +10% · 生命上限 +1</span></div>
+      <div class="rg-item"><span class="rk rk-god">战神</span><b>10 杀</b><span>移速 +12% · 射速 +14% · 生命上限 +2</span></div>
+    </div>
+
+    <div class="esc-sec-title" style="margin-top:14px">道具图鉴</div>
+    <p class="guide-lead">地图上随机刷新道具，坦克触碰即可拾取；场上始终至少存在 5 个。限时道具持续 30 秒（可叠加），死亡清空全部增益。</p>
+    <div class="guide-grid">
+      <div class="guide-item">
+        <span class="guide-icon ic-bounce">↺</span>
+        <div class="guide-text">
+          <div class="guide-name">反弹强化 <span class="guide-tag">永久</span></div>
+          <div class="guide-desc">子弹反弹次数 +1，死亡前永久有效，最多 3 次。发射瞬间锁定次数。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-phase">穿</span>
+        <div class="guide-text">
+          <div class="guide-name">穿墙术 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">无视障碍任意穿行（地图边界仍不可越过）。重复拾取时长叠加。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-heal">✚</span>
+        <div class="guide-text">
+          <div class="guide-name">恢复 <span class="guide-tag">立即</span></div>
+          <div class="guide-desc">立即回满生命值。满血时拾取无额外收益。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-shield">盾</span>
+        <div class="guide-text">
+          <div class="guide-name">护盾 <span class="guide-tag">叠 3 层</span></div>
+          <div class="guide-desc">抵挡一次伤害（子弹或高射炮通用），每层消耗一次，不掉血。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-spread">散</span>
+        <div class="guide-text">
+          <div class="guide-name">霰弹 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">每次射击发射 3 枚子弹（正中 1 枚 + 两侧各 ±20°），继承反弹次数。可叠加。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-rapid">速</span>
+        <div class="guide-text">
+          <div class="guide-name">高射炮急速 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">高射炮冷却从 2 秒缩短到 1 秒。重复拾取时长叠加。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-health">命</span>
+        <div class="guide-text">
+          <div class="guide-name">生命强化 <span class="guide-tag">永久</span></div>
+          <div class="guide-desc">生命上限 +1（立即补 1 点血），可叠加至 10。死亡后重置为 3。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-burst">连</span>
+        <div class="guide-text">
+          <div class="guide-name">连射 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">沿瞄准方向按间隔连续发射 3 发（0.12 秒/发）。与霰弹叠加时，朝 3 个方向各连续发 3 发（共 9 发）。继承反弹，可叠加。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-giant">巨</span>
+        <div class="guide-text">
+          <div class="guide-name">巨型炮弹 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">大幅加粗子弹弹丸体积（半径 2.2 倍），命中判定更大更具压迫感。重复拾取时长叠加。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-homing">追</span>
+        <div class="guide-text">
+          <div class="guide-name">追踪导弹 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">子弹飞行时自动微调方向吸附前方扇形内的敌方坦克。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-frost">冰</span>
+        <div class="guide-text">
+          <div class="guide-name">冰冻弹 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">命中敌人附加 2.2 秒冰霜减速（移速降至 58%），克制高速突击流派。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-laser">激</span>
+        <div class="guide-text">
+          <div class="guide-name">激光狙击 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">弹速 1.85 倍、射程更远，且可穿透 1 面内墙与首位敌方坦克。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-mine">雷</span>
+        <div class="guide-text">
+          <div class="guide-name">地雷陷阱 <span class="guide-tag">立即</span></div>
+          <div class="guide-desc">立即在车尾布设一颗半隐形地雷（最多共存 3 颗），敌方踩中引爆造成 2 点范围伤害。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-magnet">吸</span>
+        <div class="guide-text">
+          <div class="guide-name">电磁吸铁石 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">自动将周围 280 范围内的地面道具与战利品吸向自己。</div>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-icon ic-mini">缩</span>
+        <div class="guide-text">
+          <div class="guide-name">迷你化 <span class="guide-tag">30s</span></div>
+          <div class="guide-desc">坦克体积缩小 30% 更难被命中，同时移速提升 20%。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="./js/config.js"></script>
+<script src="./js/codec.js"></script>
+<script src="./js/net.js"></script>
+<script src="./js/render.js"></script>
+<script src="./js/audio.js"></script>
+<script src="./js/game.js"></script>
+</body>
+</html>

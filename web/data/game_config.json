@@ -1,0 +1,82 @@
+{
+  "version": 14,
+  "server": {
+    "tickRate": 30,
+    "snapshotBroadcastHz": 20,
+    "maxPlayers": 64,
+    "liveLeaderboardTop": 10,
+    "permanentLeaderboardTop": 100,
+    "permanentLeaderboardRefreshMs": 5000
+  },
+  "tank": {
+    "maxHealth": 3,
+    "speed": 220,
+    "radius": 20,
+    "shootIntervalMs": 500,
+    "respawnMs": 3000,
+    "maxAliveBulletsPerPlayer": 5,
+    "sprintMultiplier": 1.5,
+    "acceleration": 520,
+    "friction": 380,
+    "brakeOnDirectionChange": 1.8
+  },
+  "bullet": {
+    "speed": 600,
+    "radius": 4.5,
+    "damage": 1,
+    "maxBounces": 0,
+    "maxDistance": 1400
+  },
+  "artillery": {
+    "cooldownMs": 2000,
+    "range": 450,
+    "shellSpeed": 760,
+    "explodeRadius": 100,
+    "damage": 2,
+    "shellRadius": 5,
+    "aimLeadMs": 0
+  },
+  "pickup": {
+    "minActive": 12,
+    "maxActive": 22,
+    "radius": 18,
+    "bounceMax": 3,
+    "phaseDurationMs": 30000,
+    "shieldMax": 3,
+    "spawnMinPlayerDist": 70,
+    "spawnIntervalMs": 1200,
+    "spreadDurationMs": 30000,
+    "spreadAngleDeg": 20,
+    "spreadBulletCount": 3,
+    "rapidDurationMs": 30000,
+    "rapidCooldownMs": 1000,
+    "healthMax": 10,
+    "burstDurationMs": 30000,
+    "burstBulletCount": 3,
+    "burstIntervalMs": 120,
+    "giantDurationMs": 30000,
+    "giantRadiusMult": 2.2,
+    "homingDurationMs": 30000,
+    "frostDurationMs": 30000,
+    "laserDurationMs": 30000,
+    "magnetDurationMs": 30000,
+    "miniDurationMs": 30000,
+    "types": [
+      "bounce",
+      "phase",
+      "heal",
+      "shield",
+      "spread",
+      "rapid",
+      "health",
+      "burst",
+      "giant",
+      "homing",
+      "frost",
+      "laser",
+      "mine",
+      "magnet",
+      "mini"
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "tank-battle-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tank Battle Field 服务端 - Node.js + TypeScript + ws + SQLite(WAL)",
+  "main": "dist/app.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node --max-old-space-size=1024 dist/app.js",
+    "dev": "tsc -p tsconfig.json && node dist/app.js",
+    "gen:config": "node ../file/gen_config.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.2.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.14",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
