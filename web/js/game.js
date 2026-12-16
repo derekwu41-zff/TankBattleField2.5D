@@ -60,7 +60,9 @@
     joyZone: document.getElementById('joy-zone'),
     joyKnob: document.getElementById('joy-knob'),
     btnFire: document.getElementById('btn-fire'),
+    fireKnob: document.getElementById('fire-knob'),
     btnArtillery: document.getElementById('btn-artillery'),
+    artKnob: document.getElementById('art-knob'),
     btnArtCd: document.getElementById('btn-art-cd'),
     eventBanner: document.getElementById('event-banner'),
     killFeed: document.getElementById('kill-feed'),
@@ -106,6 +108,7 @@
     touchMoveY: 0,
     touchSprint: false,
     touchFire: false,
+    touchArtillery: false,
     lastTouchAt: 0,
     // 高射炮特效（飞行弹道 + 爆炸）
     fx: [],
@@ -193,13 +196,16 @@
     S.touchMoveY = 0;
     S.touchSprint = false;
     S.touchFire = false;
+    S.touchArtillery = false;
     if (el.joyZone) {
       el.joyZone.classList.remove('active');
       el.joyZone.classList.remove('sprinting');
     }
     if (el.joyKnob) el.joyKnob.style.transform = 'translate3d(0,0,0)';
     if (el.btnFire) el.btnFire.classList.remove('active');
+    if (el.fireKnob) el.fireKnob.style.transform = 'translate3d(0,0,0)';
     if (el.btnArtillery) el.btnArtillery.classList.remove('active');
+    if (el.artKnob) el.artKnob.style.transform = 'translate3d(0,0,0)';
   }
 
   // ---------- 启动 ----------
@@ -236,15 +242,20 @@
 
   // ---------- 连接生命周期 ----------
   function onConnected() {
-    el.connStatus.textContent = '已连接服务器，正在进入…';
+    // 每次进入都先停留在大厅，回显上次昵称与坦克配置，由用户确认或修改后点击进入战场
     var saved = C.Identity.load();
-    if (saved) {
-      S.net.authenticate(saved.playerId, saved.authToken, { skin: S.skin, tankClass: S.tankClass });
+    el.errorMsg.textContent = '';
+    el.joinBtn.disabled = false;
+    el.lobby.classList.remove('hidden');
+    if (saved && saved.nickname) {
+      if (!(el.nickname.value || '').trim()) {
+        el.nickname.value = saved.nickname;
+      }
+      S.nickname = el.nickname.value.trim();
+      el.connStatus.textContent = '已连接，请确认昵称与坦克后进入战场';
     } else {
-      // 未有身份：允许输入昵称加入。若昵称框为空给默认值
       S.nickname = (el.nickname.value || '').trim() || ('Player' + Math.floor(1000 + Math.random() * 9000));
-      el.errorMsg.textContent = '';
-      el.connStatus.textContent = '已连接，请输入昵称进入战场';
+      el.connStatus.textContent = '已连接，请输入昵称并选择坦克进入战场';
     }
   }
 
@@ -336,6 +347,9 @@
         if (data.playerId && data.invulnMs) {
           S.invulnMap[data.playerId] = performance.now() + data.invulnMs;
         }
+        if (!data.isBot && data.nickname && data.playerId !== S.myId) {
+          showBanner('⚡ 玩家 ' + data.nickname + ' 加入了战场！', 'join', 3400);
+        }
         break;
       case 'player_respawned':
         if (data.playerId) {
@@ -347,6 +361,9 @@
       case 'player_left':
         if (data.playerId) delete S.bountyMap[data.playerId];
         if (data.playerId === S.nemesisId) S.nemesisId = null;
+        if (!data.isBot && data.nickname && data.playerId !== S.myId) {
+          showBanner('💨 玩家 ' + data.nickname + ' 离开了战场', 'leave', 3000);
+        }
         break;
       case 'airdrop_event':
         if (data.phase === 'incoming') {
@@ -780,8 +797,14 @@
       S.nickname = nick;
       el.joinBtn.disabled = true;
       el.errorMsg.textContent = '';
-      C.Identity.clear(); // 主动换昵称 => 创建新身份
-      S.net.register(nick, { skin: S.skin, tankClass: S.tankClass });
+      var saved = C.Identity.load();
+      if (saved && saved.playerId && saved.authToken && saved.nickname === nick) {
+        // 沿用上次昵称：复用已有身份保留战绩，同时应用本次选择的坦克流派与涂装
+        S.net.authenticate(saved.playerId, saved.authToken, { skin: S.skin, tankClass: S.tankClass });
+      } else {
+        C.Identity.clear(); // 新昵称 => 创建新身份
+        S.net.register(nick, { skin: S.skin, tankClass: S.tankClass });
+      }
     });
 
     global.addEventListener('keydown', function (e) {
@@ -1058,47 +1081,72 @@
       el.joyZone.addEventListener('touchcancel', endJoy, { passive: false });
     }
 
-    // 开火按钮：按住自动连发
-    if (el.btnFire) {
-      el.btnFire.addEventListener('touchstart', function (e) {
+    // 通用右手瞄准发射虚拟摇杆：按下即发射，拖动实时控制炮塔方向，按住持续连发
+    function bindAimActionStick(btnEl, knobEl, setHold, fireOnce) {
+      if (!btnEl) return;
+      var touchId = null;
+      var cx = 0, cy = 0;
+      var MAX_R = 24;
+      var DEAD_R = 8;
+
+      function applyDrag(t) {
+        var dx = t.clientX - cx;
+        var dy = t.clientY - cy;
+        var dist = Math.hypot(dx, dy);
+        var cl = dist > MAX_R ? MAX_R : dist;
+        var nx = dist > 0 ? dx / dist : 0;
+        var ny = dist > 0 ? dy / dist : 0;
+        if (knobEl) {
+          knobEl.style.transform = 'translate3d(' + (nx * cl).toFixed(1) + 'px,' + (ny * cl).toFixed(1) + 'px,0)';
+        }
+        if (dist >= DEAD_R) {
+          S.aimAngle = Math.atan2(dy, dx);
+        }
+      }
+
+      btnEl.addEventListener('touchstart', function (e) {
         e.preventDefault();
         S.lastTouchAt = performance.now();
         if (!global.TankAudio.unlocked) global.TankAudio.unlock();
         if (isHelpOpen()) return;
+        if (touchId !== null) return;
         var t = e.changedTouches[0];
-        if (t && fireTouchId === null) fireTouchId = t.identifier;
-        S.touchFire = true;
-        el.btnFire.classList.add('active');
-        tryShoot();
+        if (!t) return;
+        touchId = t.identifier;
+        var rect = btnEl.getBoundingClientRect();
+        cx = rect.left + rect.width / 2;
+        cy = rect.top + rect.height / 2;
+        setHold(true);
+        btnEl.classList.add('active');
+        applyDrag(t);
+        fireOnce();
       }, { passive: false });
-      var endFire = function (e) {
-        if (fireTouchId !== null && !findTouch(e.changedTouches, fireTouchId)) return;
+
+      btnEl.addEventListener('touchmove', function (e) {
+        if (touchId === null) return;
+        var t = findTouch(e.changedTouches, touchId);
+        if (!t) return;
         e.preventDefault();
-        fireTouchId = null;
-        S.touchFire = false;
-        el.btnFire.classList.remove('active');
+        S.lastTouchAt = performance.now();
+        applyDrag(t);
+      }, { passive: false });
+
+      var endStick = function (e) {
+        if (touchId === null) return;
+        if (!findTouch(e.changedTouches, touchId)) return;
+        e.preventDefault();
+        touchId = null;
+        setHold(false);
+        btnEl.classList.remove('active');
+        if (knobEl) knobEl.style.transform = 'translate3d(0,0,0)';
       };
-      el.btnFire.addEventListener('touchend', endFire, { passive: false });
-      el.btnFire.addEventListener('touchcancel', endFire, { passive: false });
+      btnEl.addEventListener('touchend', endStick, { passive: false });
+      btnEl.addEventListener('touchcancel', endStick, { passive: false });
     }
 
-    // 高射炮按钮
-    if (el.btnArtillery) {
-      el.btnArtillery.addEventListener('touchstart', function (e) {
-        e.preventDefault();
-        S.lastTouchAt = performance.now();
-        if (!global.TankAudio.unlocked) global.TankAudio.unlock();
-        if (isHelpOpen()) return;
-        el.btnArtillery.classList.add('active');
-        tryArtillery();
-      }, { passive: false });
-      var endArt = function (e) {
-        e.preventDefault();
-        el.btnArtillery.classList.remove('active');
-      };
-      el.btnArtillery.addEventListener('touchend', endArt, { passive: false });
-      el.btnArtillery.addEventListener('touchcancel', endArt, { passive: false });
-    }
+    // 开火与高射炮均升级为瞄准发射双摇杆（长按持续发射 + 拖动实时转向炮塔）
+    bindAimActionStick(el.btnFire, el.fireKnob, function (v) { S.touchFire = v; }, tryShoot);
+    bindAimActionStick(el.btnArtillery, el.artKnob, function (v) { S.touchArtillery = v; }, tryArtillery);
 
     // 画布空白区域划屏瞄准（与左手摇杆、右手按钮互不冲突）
     var canvasEl = document.getElementById('game');
@@ -1250,6 +1298,7 @@
     // 输入差分智能上报（图鉴打开时上报零输入，让坦克停下）
     if (S.authed) {
       if (S.touchFire && !isHelpOpen()) tryShoot();
+      if (S.touchArtillery && !isHelpOpen()) tryArtillery();
       sendInput(isHelpOpen(), nowLoop);
     }
 

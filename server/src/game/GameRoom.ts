@@ -289,7 +289,9 @@ export class GameRoom {
       if (p && p.socketId === socketId) {
         this.pendingBursts.delete(conn.playerId);
         this.players.delete(conn.playerId);
-        this.broadcast(MsgType.PLAYER_LEFT, { playerId: p.id }, socketId);
+        this.broadcast(MsgType.PLAYER_LEFT, {
+          playerId: p.id, nickname: p.nickname, isBot: !!p.isBot,
+        }, socketId);
         this.broadcastProfiles();
       }
     }
@@ -314,7 +316,7 @@ export class GameRoom {
     }
     this.players.set(player.id, player);
     this.broadcast(MsgType.PLAYER_JOINED, {
-      playerId: player.id, nickname: player.nickname, invulnMs: 2000,
+      playerId: player.id, nickname: player.nickname, invulnMs: 2000, isBot: !!player.isBot,
     }, socketId);
     // 下发地图互动机关（加速带、草丛、木箱、传送门、狂暴圈）与全体涂装/职业
     this.sendToSocket(socketId, MsgType.WORLD_STATE, {
@@ -1307,7 +1309,7 @@ export class GameRoom {
         this.pendingBursts.delete(id);
         this.botBrains.delete(id);
         this.players.delete(id);
-        this.broadcast(MsgType.PLAYER_LEFT, { playerId: id });
+        this.broadcast(MsgType.PLAYER_LEFT, { playerId: id, nickname: p.nickname, isBot: true });
         return true;
       }
     }
@@ -1338,7 +1340,7 @@ export class GameRoom {
       lastX: pos.x,
       lastY: pos.y,
     });
-    this.broadcast(MsgType.PLAYER_JOINED, { playerId: bot.id, nickname: bot.nickname });
+    this.broadcast(MsgType.PLAYER_JOINED, { playerId: bot.id, nickname: bot.nickname, isBot: true });
     this.broadcastProfiles();
   }
 
