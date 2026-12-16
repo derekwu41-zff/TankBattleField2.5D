@@ -732,12 +732,18 @@ export class GameRoom {
    *  - burst ：连射（每次 3 发），基础 60s；重复拾取叠加，死亡清零；与霰弹相乘为 9 发。
    */
   private collectPickups(now: number): void {
+    if (this.pickups.size === 0) return;
     const reach = config.tank.radius + config.pickup.radius;
-    for (const pk of [...this.pickups.values()]) {
+    const reachSq = reach * reach;
+    for (const pk of this.pickups.values()) {
       let collector: Player | null = null;
       for (const p of this.players.values()) {
         if (!p.alive) continue;
-        if (Math.hypot(p.pos.x - pk.pos.x, p.pos.y - pk.pos.y) <= reach) {
+        const dx = p.pos.x - pk.pos.x;
+        if (dx > reach || dx < -reach) continue;
+        const dy = p.pos.y - pk.pos.y;
+        if (dy > reach || dy < -reach) continue;
+        if (dx * dx + dy * dy <= reachSq) {
           collector = p; break;
         }
       }
@@ -962,6 +968,12 @@ export class GameRoom {
     let nextAt = performance.now();
     const loop = (): void => {
       const t = performance.now();
+      // 空房休眠：无玩家、无连接、无在飞炮弹时降频至 500ms，闲时 CPU 趋近 0%
+      if (this.players.size === 0 && this.conns.size === 0 && this.bullets.size === 0 && this.shells.size === 0) {
+        nextAt = t + 500;
+        this.tickTimer = setTimeout(loop, 500);
+        return;
+      }
       let n = 0;
       while (t >= nextAt && n < 3) {
         this.tick(Date.now());

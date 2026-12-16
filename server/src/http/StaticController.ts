@@ -1,11 +1,14 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as zlib from 'node:zlib';
 
 /**
  * 静态资源托管：把网页客户端目录挂在根路径，与 HTTP API / WebSocket 同源同端口。
- * 目的：本地一条命令起步，公网 Nginx 只需反代单一端口（静态 + WSS 升级一并解决）。
- * 零新增依赖（不用 @fastify/static），避免原生模块 ABI 风险。
+ * 性能优化（1 核 2G / 2.5D）：
+ *  - 内存缓存 + mtimeMs 校验：避免多人刷新时反复同步读盘；改代码刷新依然即时生效。
+ *  - 预压缩 gzip（three.min.js ~670KB -> ~160KB，节省 ~75% 下行带宽且零重复压缩 CPU）。
+ *  - ETag / 304 Not Modified：二次刷新 0 字节回包；vendor 库开启 7 天不可变强缓存。
  */
 
 const MIME: Record<string, string> = {
@@ -24,18 +27,54 @@ const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt']);
+
+interface CachedAsset {
+  mtimeMs: number;
+  etag: string;
+  raw: Buffer;
+  gz: Buffer | null;
+}
+
 export function registerStaticRoutes(app: FastifyInstance, webDir: string): void {
   const root = path.resolve(webDir);
   const indexFile = path.join(root, 'index.html');
+  const cache = new Map<string, CachedAsset>();
 
-  const sendFile = (reply: FastifyReply, file: string): FastifyReply => {
+  const loadAsset = (file: string, ext: string): CachedAsset => {
+    const stat = fs.statSync(file);
+    const hit = cache.get(file);
+    if (hit && hit.mtimeMs === stat.mtimeMs) return hit;
+    const raw = fs.readFileSync(file);
+    const gz = COMPRESSIBLE.has(ext) && raw.length >= 1024 ? zlib.gzipSync(raw, { level: 6 }) : null;
+    const entry: CachedAsset = {
+      mtimeMs: stat.mtimeMs,
+      etag: `"${Math.floor(stat.mtimeMs).toString(36)}-${raw.length.toString(36)}"`,
+      raw,
+      gz,
+    };
+    cache.set(file, entry);
+    return entry;
+  };
+
+  const sendFile = (request: FastifyRequest, reply: FastifyReply, file: string): FastifyReply => {
     const ext = path.extname(file).toLowerCase();
+    const asset = loadAsset(file, ext);
+    const isVendor = file.includes(`${path.sep}vendor${path.sep}`);
     reply.header('Content-Type', MIME[ext] ?? 'application/octet-stream');
-    // 开发期统一 no-cache：改代码后浏览器刷新即生效，避免旧 JS 造成"改了没变化"
-    reply.header('Cache-Control', 'no-cache');
-    // 用 Buffer 同步发送：文件都很小，避免 async handler 中 stream 生命周期冲突
-    // （createReadStream 在此场景会触发 "stream closed prematurely"）
-    return reply.send(fs.readFileSync(file));
+    reply.header('ETag', asset.etag);
+    reply.header('Cache-Control', isVendor ? 'public, max-age=604800, immutable' : 'no-cache');
+    reply.header('Vary', 'Accept-Encoding');
+
+    if (request.headers['if-none-match'] === asset.etag) {
+      return reply.code(304).send();
+    }
+    const ae = String(request.headers['accept-encoding'] ?? '');
+    if (asset.gz && ae.includes('gzip')) {
+      reply.header('Content-Encoding', 'gzip');
+      return reply.send(asset.gz);
+    }
+    return reply.send(asset.raw);
   };
 
   // 通配符路由：静态文件存在则发送，否则回退到 index.html（SPA 友好）
@@ -57,7 +96,7 @@ export function registerStaticRoutes(app: FastifyInstance, webDir: string): void
     }
     try {
       if (fs.existsSync(target) && fs.statSync(target).isFile()) {
-        return sendFile(reply, target);
+        return sendFile(request, reply, target);
       }
     } catch {
       /* 落到下面的回退 */
@@ -67,7 +106,7 @@ export function registerStaticRoutes(app: FastifyInstance, webDir: string): void
       return reply.code(404).send('not found');
     }
     if (fs.existsSync(indexFile)) {
-      return sendFile(reply, indexFile);
+      return sendFile(request, reply, indexFile);
     }
     return reply.code(404).type('text/plain').send('网页客户端未找到：请确认 WEB_DIR 指向 web 目录');
   });
