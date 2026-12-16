@@ -394,6 +394,54 @@
     }
   };
 
+  /** 木箱受击 / 破碎 3D 迷你爆炸 + 木屑木板飞溅 */
+  Renderer3D.prototype._spawnCrateHit = function (x, y, r, now, destroyed) {
+    // 1) 表面可见的亮橙爆炸火球 + 扩散环
+    var flash = new THREE.Mesh(
+      new THREE.SphereGeometry(destroyed ? 18 : 12, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.92 })
+    );
+    flash.position.set(x, destroyed ? 20 : 28, y);
+    var ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1, 20),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, destroyed ? 4 : 22, y);
+    this.scene.add(flash); this.scene.add(ring);
+    this._fx3d.push({
+      kind: 'mini_boom',
+      f: { born: now, duration: destroyed ? 380 : 240 },
+      meshes: [flash, ring],
+      rad: destroyed ? 46 : 28
+    });
+
+    // 2) 木屑 / 木板碎片抛物线飞溅（从木箱外缘向外炸飞，不被箱体遮挡）
+    var count = destroyed ? 10 : 6;
+    var parts = [];
+    var woodGeo = new THREE.BoxGeometry(destroyed ? 11 : 6.5, destroyed ? 4 : 3, destroyed ? 5 : 3.5);
+    var woodCols = [0xd4954e, 0x92400e, 0xfef08a];
+    for (var i = 0; i < count; i++) {
+      var ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      var sx = x + Math.cos(ang) * (r * 0.85);
+      var sz = y + Math.sin(ang) * (r * 0.85);
+      var m = new THREE.Mesh(
+        woodGeo,
+        new THREE.MeshStandardMaterial({ color: woodCols[i % 3], roughness: 0.82 })
+      );
+      m.position.set(sx, 22, sz);
+      var spd = (destroyed ? 95 : 70) + Math.random() * 85;
+      m.userData = { sx: sx, sz: sz, vx: Math.cos(ang) * spd, vy: (destroyed ? 125 : 85) + Math.random() * 55, vz: Math.sin(ang) * spd };
+      this.scene.add(m);
+      parts.push(m);
+    }
+    this._fx3d.push({
+      kind: 'wall_debris',
+      f: { born: now, duration: destroyed ? 620 : 380 },
+      meshes: parts
+    });
+  };
+
   /** 墙体被炸毁时生成 10 块红砖碎块 3D 抛物线飞溅 + 烟尘云团 */
   Renderer3D.prototype._spawnWallDebris = function (wm, now) {
     var parts = [];
@@ -470,28 +518,48 @@
     var sh = A.getShared();
     var i, k, id, seen;
 
-    // 1) 木箱
+    // 1) 木箱（带受击白闪抖动 + 表面受击爆炸/木屑飞溅 + 破碎木板爆炸）
     seen = Object.create(null);
     var crates = state.crates || [];
     for (i = 0; i < crates.length; i++) {
       var cr = crates[i];
       if (!cr || cr.hp <= 0) continue;
       seen[cr.id] = true;
-      var cm = this._crates[cr.id];
-      if (!cm) {
+      var ce = this._crates[cr.id];
+      if (!ce) {
         var sz = cr.r * 1.85;
-        cm = new THREE.Mesh(
+        var cMesh = new THREE.Mesh(
           new THREE.BoxGeometry(sz, sz * 0.85, sz),
           new THREE.MeshStandardMaterial({ map: sh.crateTex, roughness: 0.78 })
         );
-        cm.castShadow = true; cm.receiveShadow = true;
-        this.scene.add(cm);
-        this._crates[cr.id] = cm;
+        cMesh.castShadow = true; cMesh.receiveShadow = true;
+        this.scene.add(cMesh);
+        ce = this._crates[cr.id] = {
+          mesh: cMesh, lastHp: cr.hp, x: cr.x, y: cr.y, r: cr.r, hitUntil: 0
+        };
       }
-      cm.position.set(cr.x, cr.r * 0.78, cr.y);
-      cm.visible = true;
+      if (cr.hp < ce.lastHp) {
+        ce.hitUntil = now + 110;
+        this._spawnCrateHit(cr.x, cr.y, cr.r, now, false);
+      }
+      ce.lastHp = cr.hp;
+      ce.x = cr.x; ce.y = cr.y; ce.r = cr.r;
+      var cHit = ce.hitUntil > now;
+      ce.mesh.material.emissive.setHex(cHit ? 0xffffff : 0x000000);
+      ce.mesh.material.emissiveIntensity = cHit ? 0.65 : 0;
+      var cJolt = cHit ? Math.sin(((ce.hitUntil - now) / 110) * Math.PI) * 0.14 : 0;
+      ce.mesh.rotation.set(cJolt, 0, cJolt);
+      ce.mesh.position.set(cr.x, cr.r * 0.78, cr.y);
+      ce.mesh.visible = true;
     }
-    for (k in this._crates) if (!seen[k]) { this.scene.remove(this._crates[k]); delete this._crates[k]; }
+    for (k in this._crates) {
+      if (!seen[k]) {
+        var deadC = this._crates[k];
+        this._spawnCrateHit(deadC.x, deadC.y, deadC.r, now, true);
+        this.scene.remove(deadC.mesh);
+        delete this._crates[k];
+      }
+    }
 
     // 2) 连锁爆炸油桶
     seen = Object.create(null);
@@ -865,14 +933,28 @@
           }
           this._fx3d.push({ kind: 'boom', f: f, meshes: meshesB, rad: f.radius || 100 });
         } else if (f.kind === 'spark') {
-          // 子弹撞墙 3D 火星四溅
+          // 子弹撞墙/木箱 3D 迷你爆炸闪光 + 火星四溅
+          var sFlash = new THREE.Mesh(
+            new THREE.SphereGeometry(9, 8, 8),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92 })
+          );
+          sFlash.position.set(f.x, 22, f.y);
+          var sRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.7, 1, 16),
+            new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+          );
+          sRing.rotation.x = -Math.PI / 2;
+          sRing.position.set(f.x, 20, f.y);
+          this.scene.add(sFlash); this.scene.add(sRing);
+          this._fx3d.push({ kind: 'mini_boom', f: { born: now, duration: 220 }, meshes: [sFlash, sRing], rad: 24 });
+
           var spList = [];
-          var spGeo = new THREE.SphereGeometry(2.6, 6, 6);
+          var spGeo = new THREE.SphereGeometry(2.8, 6, 6);
           for (var sk = 0; sk < 6; sk++) {
             var sm2 = new THREE.Mesh(spGeo, new THREE.MeshBasicMaterial({ color: sk % 2 === 0 ? 0xfef08a : 0xf97316, transparent: true, opacity: 0.95 }));
-            sm2.position.set(f.x, 16, f.y);
+            sm2.position.set(f.x, 22, f.y);
             var ska = (sk / 6) * Math.PI * 2 + Math.random() * 0.5;
-            sm2.userData = { sx: f.x, sz: f.y, vx: Math.cos(ska) * 95, vy: 65 + Math.random() * 45, vz: Math.sin(ska) * 95 };
+            sm2.userData = { sx: f.x, sz: f.y, vx: Math.cos(ska) * 105, vy: 75 + Math.random() * 45, vz: Math.sin(ska) * 105 };
             this.scene.add(sm2);
             spList.push(sm2);
           }
@@ -978,6 +1060,12 @@
           stm.rotation.y += 0.2;
           stm.material.opacity = 1 - t;
         }
+      } else if (item.kind === 'mini_boom') {
+        var mf = item.meshes[0], mr = item.meshes[1];
+        mf.scale.setScalar(0.7 + t * 1.1);
+        mf.material.opacity = 0.92 * (1 - t);
+        mr.scale.setScalar(Math.max(4, item.rad * (0.25 + 0.95 * t)));
+        mr.material.opacity = 0.88 * (1 - t);
       } else if (item.kind === 'dust') {
         var dp = item.meshes[0];
         dp.position.y += 0.45;
@@ -1061,6 +1149,27 @@
         ctx.textBaseline = 'middle';
         ctx.fillText(em.emote, sc.x, sc.y - 37);
         ctx.restore();
+      }
+    }
+
+    // 1b) 受损木箱头顶血条（与 2.5D 风格一致的清晰描边分段血条）
+    var cratesList = state.crates || [];
+    for (i = 0; i < cratesList.length; i++) {
+      var cr = cratesList[i];
+      if (!cr || cr.hp <= 0 || cr.hp >= cr.maxHp) continue;
+      sc = this.projectToScreen(cr.x, cr.r * 1.6 + 10, cr.y);
+      if (!sc.visible || sc.x < -50 || sc.x > this.screenW + 50 || sc.y < -40 || sc.y > this.screenH + 40) continue;
+      var cw = 36, ch = 6;
+      var cx0 = sc.x - cw / 2, cy0 = sc.y - 6;
+      ctx.fillStyle = 'rgba(42,31,20,0.78)';
+      ctx.fillRect(cx0 - 1.5, cy0 - 1.5, cw + 3, ch + 3);
+      ctx.fillStyle = '#ff9800';
+      ctx.fillRect(cx0, cy0, cw * Math.max(0, cr.hp) / Math.max(1, cr.maxHp), ch);
+      if (cr.maxHp > 1 && cr.maxHp <= 6) {
+        ctx.fillStyle = 'rgba(42,31,20,0.55)';
+        for (var seg = 1; seg < cr.maxHp; seg++) {
+          ctx.fillRect(cx0 + (cw * seg) / cr.maxHp - 0.5, cy0, 1, ch);
+        }
       }
     }
 
