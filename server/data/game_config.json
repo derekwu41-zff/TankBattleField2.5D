@@ -61,6 +61,8 @@
     "laserDurationMs": 30000,
     "magnetDurationMs": 30000,
     "miniDurationMs": 30000,
+    "artSpreadDurationMs": 30000,
+    "artSpreadAngleDeg": 20,
     "types": [
       "bounce",
       "phase",
@@ -76,7 +78,8 @@
       "laser",
       "mine",
       "magnet",
-      "mini"
+      "mini",
+      "art_spread"
     ]
   }
 }

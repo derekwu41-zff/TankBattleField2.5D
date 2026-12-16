@@ -241,7 +241,7 @@ function encodeSnapshot(data: GameSnapshotData, now: number): Buffer {
 
 const PICKUP_TYPES = [
   'bounce', 'phase', 'heal', 'shield', 'spread', 'rapid', 'health', 'burst', 'giant',
-  'homing', 'frost', 'laser', 'mine', 'magnet', 'mini',
+  'homing', 'frost', 'laser', 'mine', 'magnet', 'mini', 'art_spread',
 ];
 function pickupTypeToId(t: string): number {
   const i = PICKUP_TYPES.indexOf(t);

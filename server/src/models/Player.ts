@@ -63,6 +63,7 @@ export interface Player {
   laserUntil: number;     // 激光狙击到期服务器时间 ms
   magnetUntil: number;    // 电磁吸铁石到期服务器时间 ms
   miniUntil: number;      // 迷你化（体积缩小 + 移速提升）到期服务器时间 ms
+  artSpreadUntil: number; // 高射炮霰弹（3 枚对称 ±20° 发射）到期服务器时间 ms
   slowUntil: number;      // 被冰冻弹减速到期服务器时间 ms
   spawnedAt: number;      // V13 本次出生/复活时间戳 ms，用于统计单次存活时长
   respawnAt: number;      // 服务器时间戳 ms，允许复活的最早时刻（AI 自动复活，真人手动点击）
@@ -124,6 +125,7 @@ export function createPlayer(init: {
     laserUntil: 0,
     magnetUntil: 0,
     miniUntil: 0,
+    artSpreadUntil: 0,
     slowUntil: 0,
     spawnedAt: 0,           // 由 bindPlayerWithStats 绑定时设置为绑定时刻
     respawnAt: 0,

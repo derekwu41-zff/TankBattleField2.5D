@@ -780,6 +780,8 @@ export class GameRoom {
         collector.magnetUntil = Math.max(now, collector.magnetUntil) + 30000;
       } else if (pk.type === 'mini') {
         collector.miniUntil = Math.max(now, collector.miniUntil) + 30000;
+      } else if (pk.type === 'art_spread') {
+        collector.artSpreadUntil = Math.max(now, collector.artSpreadUntil) + (config.pickup.artSpreadDurationMs ?? 30000);
       } else if (pk.type === 'mine') {
         // 立即在车尾布设一颗半隐形地雷（单人最多 3 颗）
         const ownMines = this.mines.filter(m => m.ownerId === collector!.id);
@@ -828,6 +830,7 @@ export class GameRoom {
         rapidUntil: collector.rapidUntil,
         burstUntil: collector.burstUntil,
         giantUntil: collector.giantUntil,
+        artSpreadUntil: collector.artSpreadUntil,
         health: collector.health, healedFrom, healedTo, shieldTo,
         healthTo, maxHealthTo,
       });
@@ -937,27 +940,34 @@ export class GameRoom {
     if (now - player.lastArtilleryTime < this.effectiveArtilleryCooldown(player, now)) return;
 
     player.lastArtilleryTime = now;
-    const dir = { x: Math.cos(player.aimAngle), y: Math.sin(player.aimAngle) };
-    // 落点 = 发射点 + 方向 × 固定射程，并钳制在地图内
     const m = config.tank.radius + config.map.boundaryThickness * 0.5;
-    const rawTo = add(player.pos, scale(dir, a.range));
-    const to: Vec2 = {
-      x: clamp(rawTo.x, m, config.map.width - m),
-      y: clamp(rawTo.y, m, config.map.height - m),
-    };
-    const flightMs = (len(sub(to, player.pos)) / a.shellSpeed) * 1000;
-    const id = `A${++this.seq}`;
-    const shell = createArtilleryShell({
-      id, ownerId: player.id, from: { ...player.pos }, to,
-      bornAt: now, landAt: now + flightMs,
-    });
-    this.shells.set(id, shell);
-    this.broadcast(MsgType.ARTILLERY_LAUNCHED, {
-      shellId: id, ownerId: player.id,
-      fromX: shell.from.x, fromY: shell.from.y,
-      toX: shell.to.x, toY: shell.to.y,
-      flightMs: Math.round(flightMs),
-    });
+    const spreadRad = ((config.pickup.artSpreadAngleDeg ?? 20) * Math.PI) / 180;
+    const angles = player.artSpreadUntil > now
+      ? [player.aimAngle, player.aimAngle - spreadRad, player.aimAngle + spreadRad]
+      : [player.aimAngle];
+
+    for (const ang of angles) {
+      const dir = { x: Math.cos(ang), y: Math.sin(ang) };
+      // 落点 = 发射点 + 方向 × 固定射程，并钳制在地图内
+      const rawTo = add(player.pos, scale(dir, a.range));
+      const to: Vec2 = {
+        x: clamp(rawTo.x, m, config.map.width - m),
+        y: clamp(rawTo.y, m, config.map.height - m),
+      };
+      const flightMs = (len(sub(to, player.pos)) / a.shellSpeed) * 1000;
+      const id = `A${++this.seq}`;
+      const shell = createArtilleryShell({
+        id, ownerId: player.id, from: { ...player.pos }, to,
+        bornAt: now, landAt: now + flightMs,
+      });
+      this.shells.set(id, shell);
+      this.broadcast(MsgType.ARTILLERY_LAUNCHED, {
+        shellId: id, ownerId: player.id,
+        fromX: shell.from.x, fromY: shell.from.y,
+        toX: shell.to.x, toY: shell.to.y,
+        flightMs: Math.round(flightMs),
+      });
+    }
   }
 
   start(): void {
@@ -1137,7 +1147,7 @@ export class GameRoom {
           }
           b.bounceCount += 1;
           b.vel = reflect(b.vel, best.normal);
-          b.selfGrace = false;                    // 反弹后可伤及发射者
+          // 自己的子弹反弹后不再对自己造成伤害
           // 从墙面稍微推出，避免重复触发同一碰撞
           b.pos = add(b.pos, scale(best.normal, bRadius + 1));
         }
@@ -1199,7 +1209,7 @@ export class GameRoom {
       const bMaxY = (from.y > b.pos.y ? from.y : b.pos.y) + maxHitR;
       for (const p of this.players.values()) {
         if (!p.alive) continue;
-        if (p.id === b.ownerId && b.selfGrace) continue;
+        if (p.id === b.ownerId) continue; // 自己的子弹（含反弹）绝不伤害自己
         if (b.hitIds && b.hitIds.includes(p.id)) continue;
         const px = p.pos.x, py = p.pos.y;
         if (px < bMinX || px > bMaxX || py < bMinY || py > bMaxY) continue;
@@ -1995,6 +2005,7 @@ export class GameRoom {
     p.laserUntil = 0;
     p.magnetUntil = 0;
     p.miniUntil = 0;
+    p.artSpreadUntil = 0;
     p.slowUntil = 0;
     this.pendingBursts.delete(p.id);  // V14 复活时清空残留连射队列
     p.spawnedAt = now;           // V13 复活后重新开始计时本次存活

@@ -85,6 +85,8 @@ export interface GameSettings {
     burstIntervalMs: number;  // V14 相邻两发的发射间隔（ms），服务端 tick 驱动
     giantDurationMs?: number; // 巨型炮弹单次时长 30s，重复拾取叠加
     giantRadiusMult?: number; // 巨型炮弹半径放大倍率（默认 2.2）
+    artSpreadDurationMs?: number; // 高射炮霰弹单次时长 30s，重复拾取叠加
+    artSpreadAngleDeg?: number;   // 高射炮霰弹对称夹角（默认 20°）
     spawnMinPlayerDist: number;
     spawnIntervalMs: number;
     types: string[];         // 可生成道具类型

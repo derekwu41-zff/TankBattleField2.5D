@@ -184,7 +184,7 @@ input[type="text"], textarea { cursor: text; }
   color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .bounce-buff, .phase-buff, .shield-buff, .spread-buff,
-.rapid-buff, .health-buff, .burst-buff, .giant-buff {
+.rapid-buff, .health-buff, .burst-buff, .giant-buff, .art-spread-buff {
   margin-top: 5px; font-size: 11px; font-weight: 700;
   border-radius: 4px; padding: 4px 6px; text-align: center;
   font-variant-numeric: tabular-nums;
@@ -198,6 +198,7 @@ input[type="text"], textarea { cursor: text; }
 .health-buff { color: #14532d; background: #dcfce7; }
 .burst-buff  { color: #4c1d95; background: #ede9fe; }
 .giant-buff  { color: #9a3412; background: #fee2e2; }
+.art-spread-buff { color: #be123c; background: #ffe4e6; }
 
 /* ---------- 遮罩层与卡片 ---------- */
 .overlay {
@@ -380,6 +381,7 @@ input[type="text"], textarea { cursor: text; }
 .ic-mine   { background: #374151; }
 .ic-magnet { background: #2563eb; }
 .ic-mini   { background: #65a30d; }
+.ic-art-spread { background: #e11d48; }
 .guide-text { min-width: 0; }
 .guide-name { font-size: 13.5px; font-weight: 800; color: var(--ink); margin-bottom: 2px; }
 .guide-tag {
@@ -760,7 +762,8 @@ body.is-mobile .spread-buff,
 body.is-mobile .rapid-buff,
 body.is-mobile .health-buff,
 body.is-mobile .burst-buff,
-body.is-mobile .giant-buff {
+body.is-mobile .giant-buff,
+body.is-mobile .art-spread-buff {
   margin-top: 0;
   font-size: 9px;
   font-weight: 800;

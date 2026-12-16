@@ -53,6 +53,7 @@
     healthBuff: document.getElementById('health-buff'),
     burstBuff: document.getElementById('burst-buff'),
     giantBuff: document.getElementById('giant-buff'),
+    artSpreadBuff: document.getElementById('art-spread-buff'),
     tabKill: document.getElementById('tab-kill'),
     tabSurvival: document.getElementById('tab-survival'),
     lbMetricHead: document.getElementById('lb-metric-head'),
@@ -104,6 +105,7 @@
     lastShootAt: 0,
     lastArtilleryAt: 0,
     giantUntilLocal: 0,
+    artSpreadUntilLocal: 0,
     // 手机端触控状态
     isMobile: false,
     touchMoveX: 0,
@@ -649,6 +651,10 @@
             var dur = (S.config && S.config.gameConfig.pickup && S.config.gameConfig.pickup.giantDurationMs) || 30000;
             S.giantUntilLocal = Math.max(Date.now(), S.giantUntilLocal) + dur;
           }
+          if (data.type === 'art_spread') {
+            var durAs = (S.config && S.config.gameConfig.pickup && S.config.gameConfig.pickup.artSpreadDurationMs) || 30000;
+            S.artSpreadUntilLocal = Math.max(Date.now(), S.artSpreadUntilLocal) + durAs;
+          }
           // 拾取飘字提示
           var pkLabels = {
             bounce: ['反弹 +1', '#2e7d32'], phase: ['穿墙术', '#00838f'],
@@ -658,7 +664,7 @@
             giant: ['巨型炮弹!', '#d84315'], homing: ['追踪导弹!', '#be185d'],
             frost: ['冰冻弹!', '#0284c7'], laser: ['激光穿甲!', '#0891b2'],
             mine: ['已埋设地雷', '#374151'], magnet: ['电磁吸铁石', '#2563eb'],
-            mini: ['迷你加速!', '#65a30d']
+            mini: ['迷你加速!', '#65a30d'], art_spread: ['高射炮霰弹!', '#e11d48']
           };
           var pkInfo = pkLabels[data.type];
           if (pkInfo && data.x != null && data.y != null) {
@@ -1784,6 +1790,13 @@
     _setHidden(el.giantBuff, !giantOn);
     if (giantOn) {
       _setText(el.giantBuff, giantRemain > 0 ? ('巨弹 ' + Math.ceil(giantRemain / 1000) + 's') : '巨弹');
+    }
+    if (!self.alive) S.artSpreadUntilLocal = 0;
+    var artSpreadRemain = Math.max(0, S.artSpreadUntilLocal - now);
+    var artSpreadOn = !!(self.alive && artSpreadRemain > 0);
+    _setHidden(el.artSpreadBuff, !artSpreadOn);
+    if (artSpreadOn) {
+      _setText(el.artSpreadBuff, '炮散 ' + Math.ceil(artSpreadRemain / 1000) + 's');
     }
   }
 

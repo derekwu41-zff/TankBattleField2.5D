@@ -33,8 +33,9 @@
     frost:  { color: 0x0284c7, glow: 0x7dd3fc, shape: 'octa',   mark: '冰' },
     laser:  { color: 0x0891b2, glow: 0xa5f3fc, shape: 'hex',    mark: '激' },
     mine:   { color: 0x374151, glow: 0xfca5a5, shape: 'torus',  mark: '雷' },
-    magnet: { color: 0x2563eb, glow: 0x93c5fd, shape: 'torus',  mark: '吸' },
-    mini:   { color: 0x65a30d, glow: 0xbef264, shape: 'octa',   mark: '缩' }
+    magnet:     { color: 0x2563eb, glow: 0x93c5fd, shape: 'torus',  mark: '吸' },
+    mini:       { color: 0x65a30d, glow: 0xbef264, shape: 'octa',   mark: '缩' },
+    art_spread: { color: 0xe11d48, glow: 0xfda4af, shape: 'cone',   mark: '炮散' }
   };
 
   // ---- 1) 卡通草坪纹理（明亮棋盘嫩绿草地 + 手绘小草簇 + 零星小花）----
@@ -763,6 +764,23 @@
       var tipL = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 3.2, 8), whiteMat); tipL.position.set(-7, -6.5, 0);
       var tipR = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 3.2, 8), whiteMat); tipR.position.set(7, -6.5, 0);
       body.add(arc, legL, legR, tipL, tipR);
+    } else if (type === 'art_spread') {
+      // 高射炮霰弹：三枚扇形红金重型迫击炮弹 + 黑色发射底座
+      [-0.36, 0, 0.36].forEach(function (ang) {
+        var mg = new THREE.Group();
+        mg.rotation.z = ang;
+        var shellB = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 10.5, 10), mainMat);
+        var shellTip = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 8), goldMat);
+        shellTip.position.y = 5.4;
+        var ringB = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.7, 6, 12), glowMat);
+        ringB.rotation.x = Math.PI / 2;
+        mg.add(shellB, shellTip, ringB);
+        mg.position.set(-Math.sin(ang) * 6.5, 1, 0);
+        body.add(mg);
+      });
+      var rack = new THREE.Mesh(new THREE.BoxGeometry(17, 4.2, 7.5), darkMetal);
+      rack.position.y = -5.5;
+      body.add(rack);
     } else {
       // mini 缩小道具：翠绿菱晶核心 + 两颗环绕微缩方晶
       m1 = new THREE.Mesh(new THREE.OctahedronGeometry(7.8, 0), mainMat);

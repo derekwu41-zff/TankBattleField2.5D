@@ -28,7 +28,7 @@
 
   var PICKUP_TYPES = [
     'bounce', 'phase', 'heal', 'shield', 'spread', 'rapid', 'health', 'burst', 'giant',
-    'homing', 'frost', 'laser', 'mine', 'magnet', 'mini'
+    'homing', 'frost', 'laser', 'mine', 'magnet', 'mini', 'art_spread'
   ];
   var SNAP_VERSION = 1;
   var decoder = new TextDecoder('utf-8');
