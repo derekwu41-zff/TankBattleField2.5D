@@ -50,7 +50,7 @@
     "spreadBulletCount": 3,
     "rapidDurationMs": 30000,
     "rapidCooldownMs": 1000,
-    "healthMax": 50,
+    "healthMax": 20,
     "burstDurationMs": 30000,
     "burstBulletCount": 3,
     "burstIntervalMs": 120,
