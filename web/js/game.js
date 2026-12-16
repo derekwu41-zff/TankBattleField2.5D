@@ -111,6 +111,7 @@
     touchSprint: false,
     touchFire: false,
     touchArtillery: false,
+    touchAimDragging: false,
     lastTouchAt: 0,
     // 高射炮特效（飞行弹道 + 爆炸）
     fx: [],
@@ -203,6 +204,7 @@
     S.touchSprint = false;
     S.touchFire = false;
     S.touchArtillery = false;
+    S.touchAimDragging = false;
     if (el.joyZone) {
       el.joyZone.classList.remove('active');
       el.joyZone.classList.remove('sprinting');
@@ -1155,8 +1157,8 @@
       if (sprinting && !S.touchSprint) haptic(10);
       S.touchSprint = sprinting;
       if (el.joyZone) el.joyZone.classList.toggle('sprinting', sprinting);
-      // 若右手未划屏瞄准且未按住开火/高射炮摇杆，炮管才跟随左手移动方向
-      if (aimTouchId === null && !S.touchFire && !S.touchArtillery) {
+      // 仅当右手未划屏瞄准且发射/高射炮摇杆未拖动时，炮塔跟随左手移动方向
+      if (aimTouchId === null && !S.touchAimDragging) {
         S.aimAngle = Math.atan2(ny, nx);
       }
     }
@@ -1210,7 +1212,8 @@
       var touchId = null;
       var cx = 0, cy = 0;
       var MAX_R = 26;
-      var DEAD_R = 5;
+      var DEAD_R = 8;
+      var isDraggingThis = false;
 
       function applyDrag(t) {
         var dx = t.clientX - cx;
@@ -1223,6 +1226,8 @@
           knobEl.style.transform = 'translate3d(' + (nx * cl).toFixed(1) + 'px,' + (ny * cl).toFixed(1) + 'px,0)';
         }
         if (dist >= DEAD_R) {
+          isDraggingThis = true;
+          S.touchAimDragging = true;
           S.aimAngle = Math.atan2(dy, dx);
         }
       }
@@ -1236,12 +1241,13 @@
         var t = e.changedTouches[0];
         if (!t) return;
         touchId = t.identifier;
-        var rect = btnEl.getBoundingClientRect();
-        cx = rect.left + rect.width / 2;
-        cy = rect.top + rect.height / 2;
+        isDraggingThis = false;
+        // 以手指实际按下点为中心，直接按住不滑动时 dist=0，不会误触发手动瞄准
+        cx = t.clientX;
+        cy = t.clientY;
         setHold(true);
         btnEl.classList.add('active');
-        applyDrag(t);
+        if (knobEl) knobEl.style.transform = 'translate3d(0,0,0)';
         fireOnce();
       }, { passive: false });
 
@@ -1259,6 +1265,10 @@
         if (!findTouch(e.changedTouches, touchId)) return;
         e.preventDefault();
         touchId = null;
+        if (isDraggingThis) {
+          isDraggingThis = false;
+          S.touchAimDragging = false;
+        }
         setHold(false);
         btnEl.classList.remove('active');
         if (knobEl) knobEl.style.transform = 'translate3d(0,0,0)';
