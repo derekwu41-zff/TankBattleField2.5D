@@ -556,10 +556,10 @@ input[type="text"], textarea { cursor: text; }
   border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   font: inherit; font-weight: 900; color: #fff;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
-  border: 2.5px solid rgba(255, 255, 255, 0.85);
-  border-bottom: 5px solid rgba(43, 36, 29, 0.45);
-  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35), 0 5px 12px rgba(0, 0, 0, 0.24);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.58);
+  border-bottom: 4px solid rgba(43, 36, 29, 0.32);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.16);
   transition: transform .08s, opacity .12s, background .12s;
   outline: none;
 }
@@ -586,28 +586,28 @@ input[type="text"], textarea { cursor: text; }
 .tbtn-fire {
   right: 2px; bottom: 31px;
   width: 76px; height: 76px;
-  background: rgba(217, 119, 6, 0.62);
+  background: rgba(217, 119, 6, 0.40);
 }
 .tbtn-fire .tbtn-label { font-size: 15px; }
-.tbtn-fire.active { background: rgba(217, 119, 6, 0.90); }
+.tbtn-fire.active { background: rgba(217, 119, 6, 0.72); }
 
 .tbtn-art {
   right: 90px; bottom: 31px;
   width: 76px; height: 76px;
-  background: rgba(200, 30, 30, 0.60);
+  background: rgba(200, 30, 30, 0.40);
 }
 .tbtn-art .tbtn-label { font-size: 14px; }
-.tbtn-art.active { background: rgba(200, 30, 30, 0.90); }
-.tbtn-art.cooling { background: rgba(80, 86, 94, 0.46); border-color: rgba(255, 255, 255, 0.45); }
+.tbtn-art.active { background: rgba(200, 30, 30, 0.72); }
+.tbtn-art.cooling { background: rgba(80, 86, 94, 0.30); border-color: rgba(255, 255, 255, 0.35); }
 
 .tbtn-emote {
   right: 16px; bottom: 118px;
   width: 40px; height: 40px;
   font-size: 17px;
-  background: rgba(252, 251, 247, 0.68);
+  background: rgba(252, 251, 247, 0.46);
   color: var(--ink);
   text-shadow: none;
-  border-color: rgba(27, 30, 35, 0.28);
+  border-color: rgba(27, 30, 35, 0.22);
 }
 .emote-bar {
   position: absolute; right: 62px; bottom: 120px;
@@ -640,8 +640,10 @@ body.is-mobile .hud-left {
   padding: 5px 9px;
   border-radius: 7px;
   border-left-width: 3px;
-  background: rgba(252, 251, 247, 0.88);
+  background: rgba(252, 251, 247, 0.54);
+  border-color: rgba(60, 47, 36, 0.48);
   box-shadow: 0 2px 0 rgba(27, 30, 35, 0.08);
+  backdrop-filter: blur(2px);
 }
 body.is-mobile .hud-title { display: none; }
 body.is-mobile .stats {
@@ -661,8 +663,10 @@ body.is-mobile .hud-right {
   max-width: 174px;
   padding: 5px 7px;
   border-radius: 7px;
-  background: rgba(252, 251, 247, 0.88);
+  background: rgba(252, 251, 247, 0.54);
+  border-color: rgba(60, 47, 36, 0.48);
   box-shadow: 0 2px 0 rgba(27, 30, 35, 0.08);
+  backdrop-filter: blur(2px);
 }
 body.is-mobile .panel-head-title { display: none; }
 body.is-mobile .panel-head {
@@ -686,9 +690,11 @@ body.is-mobile .minimap-box {
   bottom: auto;
   padding: 4px;
   border-radius: 7px;
-  background: rgba(252, 251, 247, 0.85);
+  background: rgba(252, 251, 247, 0.48);
+  border-color: rgba(60, 47, 36, 0.45);
   box-shadow: 0 2px 0 rgba(27, 30, 35, 0.08);
 }
+body.is-mobile #minimap { opacity: 0.72; }
 body.is-mobile .minimap-title { display: none; }
 
 /* 手机端战斗状态：放在左侧小地图下方（竖屏）或小地图右侧（横屏），彻底避开右上默认展开的实时榜与右下按键 */
@@ -700,8 +706,10 @@ body.is-mobile .combat-panel {
   width: 126px;
   padding: 6px 8px;
   border-radius: 7px;
-  background: rgba(252, 251, 247, 0.85);
+  background: rgba(252, 251, 247, 0.50);
+  border-color: rgba(60, 47, 36, 0.45);
   box-shadow: 0 2px 0 rgba(27, 30, 35, 0.08);
+  backdrop-filter: blur(2px);
   z-index: 4;
 }
 body.is-mobile .hud-right { z-index: 8; }
