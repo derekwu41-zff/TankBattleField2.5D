@@ -22,6 +22,19 @@ export interface PlayerRow {
 
 export class DatabaseService {
   private db: Database.Database;
+  // 预编译高频语句 + 2s 批量写盘缓冲 + 5s 排行榜查询缓存，避免多人混战时同步 SQLite I/O 阻塞单核事件循环
+  private stmtGetPlayer!: Database.Statement;
+  private stmtAddKill!: Database.Statement;
+  private stmtAddDeath!: Database.Statement;
+  private stmtRecordSurvival!: Database.Statement;
+  private stmtPermLb!: Database.Statement;
+  private stmtSurvLb!: Database.Statement;
+  private pendingKills = new Map<string, { kills: number; at: number }>();
+  private pendingDeaths = new Map<string, { deaths: number; at: number }>();
+  private pendingSurvival = new Map<string, { ms: number; at: number }>();
+  private flushTimer: NodeJS.Timeout;
+  private permLbCache: { at: number; limit: number; rows: PlayerRow[] } | null = null;
+  private survLbCache: { at: number; limit: number; rows: PlayerRow[] } | null = null;
 
   constructor(dbPath: string) {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -31,6 +44,16 @@ export class DatabaseService {
     this.db.pragma('busy_timeout = 5000');
     this.db.pragma('synchronous = NORMAL');
     this.migrate();
+    this.stmtGetPlayer = this.db.prepare('SELECT * FROM players WHERE id = ?');
+    this.stmtAddKill = this.db.prepare('UPDATE players SET total_kills = total_kills + ?, last_login_at = ? WHERE id = ?');
+    this.stmtAddDeath = this.db.prepare('UPDATE players SET total_deaths = total_deaths + ?, last_login_at = ? WHERE id = ?');
+    this.stmtRecordSurvival = this.db.prepare(
+      'UPDATE players SET longest_survival_ms = MAX(longest_survival_ms, ?), last_login_at = ? WHERE id = ?',
+    );
+    this.stmtPermLb = this.db.prepare('SELECT * FROM players ORDER BY total_kills DESC, created_at ASC LIMIT ?');
+    this.stmtSurvLb = this.db.prepare('SELECT * FROM players ORDER BY longest_survival_ms DESC, created_at ASC LIMIT ?');
+    this.flushTimer = setInterval(() => this.flushPendingWrites(), 2000);
+    this.flushTimer.unref();
   }
 
   private migrate(): void {
@@ -57,7 +80,7 @@ export class DatabaseService {
   }
 
   getPlayer(id: string): PlayerRow | undefined {
-    return this.db.prepare('SELECT * FROM players WHERE id = ?').get(id) as PlayerRow | undefined;
+    return this.stmtGetPlayer.get(id) as PlayerRow | undefined;
   }
 
   createPlayer(row: PlayerRow): void {
@@ -65,6 +88,8 @@ export class DatabaseService {
       INSERT INTO players (id, nickname, auth_token_hash, total_kills, total_deaths, longest_survival_ms, created_at, last_login_at)
       VALUES (@id, @nickname, @auth_token_hash, @total_kills, @total_deaths, @longest_survival_ms, @created_at, @last_login_at)
     `).run(row);
+    this.permLbCache = null;
+    this.survLbCache = null;
   }
 
   updateLastLogin(id: string, at: number): void {
@@ -73,40 +98,66 @@ export class DatabaseService {
 
   updateNickname(id: string, nickname: string): void {
     this.db.prepare('UPDATE players SET nickname = ? WHERE id = ?').run(nickname, id);
+    this.permLbCache = null;
+    this.survLbCache = null;
   }
 
-  /** 击杀结算：在一个事务内同时给击杀者 +1 kill、被击杀者 +1 death，保证一致性。 */
+  /** 击杀结算：先聚合到内存队列，每 2 秒合并进单次 SQLite 事务落盘，彻底避免战斗主循环卡顿。 */
   recordKill(killerId: string, victimId: string, at: number): void {
-    const tx = this.db.transaction(() => {
-      this.db.prepare('UPDATE players SET total_kills = total_kills + 1, last_login_at = ? WHERE id = ?')
-        .run(at, killerId);
-      this.db.prepare('UPDATE players SET total_deaths = total_deaths + 1, last_login_at = ? WHERE id = ?')
-        .run(at, victimId);
-    });
-    tx();
+    const k = this.pendingKills.get(killerId);
+    if (k) { k.kills += 1; k.at = at; } else { this.pendingKills.set(killerId, { kills: 1, at }); }
+    const d = this.pendingDeaths.get(victimId);
+    if (d) { d.deaths += 1; d.at = at; } else { this.pendingDeaths.set(victimId, { deaths: 1, at }); }
   }
 
-  /** V13 存活结算：仅当本次时长超过历史最长时更新（存活榜取单次最长）。 */
+  /** V13 存活结算：内存聚合取最大值，随 2 秒批量事务统一落盘。 */
   recordSurvival(playerId: string, survivalMs: number): void {
-    this.db.prepare(`
-      UPDATE players
-      SET longest_survival_ms = MAX(longest_survival_ms, ?), last_login_at = ?
-      WHERE id = ?
-    `).run(Math.max(0, Math.floor(survivalMs)), Date.now(), playerId);
+    const ms = Math.max(0, Math.floor(survivalMs));
+    const at = Date.now();
+    const cur = this.pendingSurvival.get(playerId);
+    if (cur) { cur.ms = Math.max(cur.ms, ms); cur.at = at; }
+    else { this.pendingSurvival.set(playerId, { ms, at }); }
   }
 
-  /** 永久排行榜：total_kills 降序，相同按 created_at 升序（先达到者优先，稳定排序）。 */
+  flushPendingWrites(): void {
+    if (this.pendingKills.size === 0 && this.pendingDeaths.size === 0 && this.pendingSurvival.size === 0) return;
+    const kills = this.pendingKills; this.pendingKills = new Map();
+    const deaths = this.pendingDeaths; this.pendingDeaths = new Map();
+    const survs = this.pendingSurvival; this.pendingSurvival = new Map();
+    const tx = this.db.transaction(() => {
+      for (const [id, v] of kills) this.stmtAddKill.run(v.kills, v.at, id);
+      for (const [id, v] of deaths) this.stmtAddDeath.run(v.deaths, v.at, id);
+      for (const [id, v] of survs) this.stmtRecordSurvival.run(v.ms, v.at, id);
+    });
+    try {
+      tx();
+      this.permLbCache = null;
+      this.survLbCache = null;
+    } catch { /* 忽略短暂锁冲突 */ }
+  }
+
+  /** 永久排行榜：total_kills 降序，带 5 秒内存缓存，防止多人同时查榜打满单核。 */
   permanentLeaderboard(limit: number): PlayerRow[] {
-    return this.db.prepare(`
-      SELECT * FROM players ORDER BY total_kills DESC, created_at ASC LIMIT ?
-    `).all(limit) as PlayerRow[];
+    const now = Date.now();
+    if (this.permLbCache && this.permLbCache.limit === limit && now - this.permLbCache.at < 5000) {
+      return this.permLbCache.rows;
+    }
+    this.flushPendingWrites();
+    const rows = this.stmtPermLb.all(limit) as PlayerRow[];
+    this.permLbCache = { at: now, limit, rows };
+    return rows;
   }
 
-  /** V13 存活排行榜：longest_survival_ms 降序，与击杀榜相互独立。 */
+  /** V13 存活排行榜：longest_survival_ms 降序，带 5 秒内存缓存。 */
   survivalLeaderboard(limit: number): PlayerRow[] {
-    return this.db.prepare(`
-      SELECT * FROM players ORDER BY longest_survival_ms DESC, created_at ASC LIMIT ?
-    `).all(limit) as PlayerRow[];
+    const now = Date.now();
+    if (this.survLbCache && this.survLbCache.limit === limit && now - this.survLbCache.at < 5000) {
+      return this.survLbCache.rows;
+    }
+    this.flushPendingWrites();
+    const rows = this.stmtSurvLb.all(limit) as PlayerRow[];
+    this.survLbCache = { at: now, limit, rows };
+    return rows;
   }
 
   /** V13 查询指定玩家的存活榜排名与自己的最长存活（不在前 N 也能查自己）。 */
@@ -141,5 +192,9 @@ export class DatabaseService {
     await this.db.backup(destPath);
   }
 
-  close(): void { this.db.close(); }
+  close(): void {
+    clearInterval(this.flushTimer);
+    this.flushPendingWrites();
+    this.db.close();
+  }
 }

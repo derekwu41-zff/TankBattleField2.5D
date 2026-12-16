@@ -965,7 +965,10 @@ export class GameRoom {
     };
     this.tickTimer = setTimeout(loop, interval);
     this.leaderboardTimer = setInterval(
-      () => this.broadcast(MsgType.LEADERBOARD, { players: this.liveLeaderboard() }),
+      () => {
+        if (this.conns.size === 0) return;
+        this.broadcast(MsgType.LEADERBOARD, { players: this.liveLeaderboard() });
+      },
       config.server.permanentLeaderboardRefreshMs,
     );
   }
@@ -1037,6 +1040,7 @@ export class GameRoom {
 
   private updateBullets(dt: number, now: number): void {
     const toDelete: string[] = [];
+    let wallImpactsSent = 0; // 单 tick 最多广播 6 次撞墙火花，防止多人连发混战触发广播风暴
 
     for (const b of this.bullets.values()) {
       // 追踪弹：每 tick 搜索前方 280px 扇形内最近存活敌方并平滑转向
@@ -1100,11 +1104,14 @@ export class GameRoom {
           travel = len(sub(add(from, scale(sub(to, from), best.t)), from));
           b.pos = add(from, scale(sub(to, from), best.t));
           if (b.bounceCount >= b.maxBounces) {
-            // 撞墙且不再反弹 → 广播火花特效（反弹中的子弹不触发）
-            this.broadcast(MsgType.BULLET_WALL_IMPACT, {
-              bulletId: b.id, ownerId: b.ownerId,
-              x: Math.round(b.pos.x), y: Math.round(b.pos.y),
-            });
+            // 撞墙且不再反弹 → 广播火花特效（单 tick 限流 6 次，防止广播风暴）
+            if (wallImpactsSent < 6) {
+              wallImpactsSent++;
+              this.broadcast(MsgType.BULLET_WALL_IMPACT, {
+                bulletId: b.id, ownerId: b.ownerId,
+                x: Math.round(b.pos.x), y: Math.round(b.pos.y),
+              });
+            }
             toDelete.push(b.id);
             continue;
           }
@@ -1652,27 +1659,27 @@ export class GameRoom {
     }
   }
 
-  /** 每 250ms 轻量同步一次扩展状态（mini / slowed / magnet），仅在有状态变化或存在激活状态时广播。 */
+  /** 每 250ms 检查扩展状态（mini / slowed / magnet），仅在状态签名真正发生变化时才全服广播。 */
   private syncExtraStatuses(now: number): void {
     if (now - this.lastStatusSyncAt < 250) return;
     this.lastStatusSyncAt = now;
     const statusMap: Record<string, { mini?: boolean; slowed?: boolean; magnet?: boolean }> = {};
-    let hasAny = false;
+    let sig = '';
     for (const p of this.players.values()) {
       const mini = p.miniUntil > now;
       const slowed = p.slowUntil > now;
       const magnet = p.magnetUntil > now;
       if (mini || slowed || magnet) {
         statusMap[p.id] = { ...(mini ? { mini: true } : {}), ...(slowed ? { slowed: true } : {}), ...(magnet ? { magnet: true } : {}) };
-        hasAny = true;
+        sig += p.id + ':' + (mini ? 1 : 0) + (slowed ? 1 : 0) + (magnet ? 1 : 0) + ';';
       }
     }
-    if (hasAny || this._hadExtraStatus) {
-      this._hadExtraStatus = hasAny;
+    if (sig !== this._lastStatusSig) {
+      this._lastStatusSig = sig;
       this.broadcast(MsgType.WORLD_STATE, { statusMap });
     }
   }
-  private _hadExtraStatus = false;
+  private _lastStatusSig = '';
 
   /** 定时全图黄金空投：每 65 秒一次，提前 5 秒预告落点，落地后给予强力组合 Buff。 */
   private updateAirdrop(now: number): void {

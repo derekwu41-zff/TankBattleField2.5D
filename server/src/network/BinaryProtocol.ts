@@ -121,11 +121,15 @@ class Writer {
   fixed(v: number): this { return this.i32(Math.round(v * 100)); }
   i32(v: number): this { this.ensure(4); this.buf.writeInt32LE(v | 0, this.off); this.off += 4; return this; }
   str(s: string): this {
-    const b = Buffer.from(String(s ?? ''), 'utf8');
-    this.u16(Math.min(b.length, 0xffff));
-    this.ensure(b.length);
-    b.copy(this.buf, this.off, 0, Math.min(b.length, 0xffff));
-    this.off += Math.min(b.length, 0xffff);
+    const str = String(s ?? '');
+    const byteLen = Math.min(Buffer.byteLength(str, 'utf8'), 0xffff);
+    this.ensure(2 + byteLen);
+    this.buf.writeUInt16LE(byteLen, this.off);
+    this.off += 2;
+    if (byteLen > 0) {
+      this.buf.write(str, this.off, byteLen, 'utf8');
+      this.off += byteLen;
+    }
     return this;
   }
   bytes(): Buffer { return this.buf.subarray(0, this.off); }
