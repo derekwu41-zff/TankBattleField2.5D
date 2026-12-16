@@ -1437,10 +1437,10 @@
     var dpr = this.canvas.width / s;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, s, s);
-    ctx.fillStyle = 'rgba(247,247,245,.94)';
+    ctx.fillStyle = 'rgba(225,242,210,.96)';
     ctx.fillRect(0, 0, s, s);
     var walls = this.mapConfig.walls;
-    ctx.strokeStyle = '#2a2a2a';
+    ctx.strokeStyle = '#9e3b2d';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (var i = 0; i < walls.length; i++) {
@@ -1509,7 +1509,7 @@
     if (brokenWalls) {
       var nowM = performance.now();
       var wallsM = this.mapConfig.walls;
-      ctx.strokeStyle = 'rgba(243,241,234,0.98)';
+      ctx.strokeStyle = 'rgba(225,242,210,0.98)';
       ctx.lineCap = 'round';
       for (var wi = 0; wi < wallsM.length; wi++) {
         var wm = wallsM[wi];

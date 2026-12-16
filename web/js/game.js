@@ -498,7 +498,15 @@
         }
         break;
       case 'pickup_collected':
-        // 服务端权威事件：仅播放自己的拾取反馈（生成事件 spawned=true 忽略）
+        // 所有玩家拾取道具时在 2.5D 世界触发 3D 彩色光柱 + 螺旋星尘 + 坦克 Q 弹动效
+        if (!data.spawned && data.x != null && data.y != null) {
+          S.fx.push({
+            kind: 'pickup_burst', x: data.x, y: data.y,
+            pickupType: data.type, playerId: data.playerId,
+            born: performance.now(), duration: 680
+          });
+        }
+        // 服务端权威事件：仅播放自己的拾取音效与文字反馈（生成事件 spawned=true 忽略）
         if (!data.spawned && data.playerId === S.myId) {
           if (data.type === 'phase' && global.TankAudio.phasePickup) {
             global.TankAudio.phasePickup();

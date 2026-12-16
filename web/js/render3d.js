@@ -57,8 +57,8 @@
     this.gl.toneMappingExposure = 1.06;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xdbe4e8);
-    this.scene.fog = new THREE.Fog(0xdbe4e8, 1700, 3400);
+    this.scene.background = new THREE.Color(0xc8e6f5);
+    this.scene.fog = new THREE.Fog(0xc8e6f5, 1850, 3600);
 
     // 2.5D 俯视微透视相机（约 54° 俯角）
     this.cam3d = new THREE.PerspectiveCamera(38, this.screenW / Math.max(1, this.screenH), 60, 4500);
@@ -101,6 +101,12 @@
     this._staticGimmicksBuilt = false;
     this._portals = [];
     this._boostPads = [];
+    this._bushes3d = [];
+    this._iceZonesData = [];
+    this._mudZonesData = [];
+    this._prevBrokenSet = Object.create(null);
+    this._lastDustAt = Object.create(null);
+    this._aimRing = null;
     this._airdropGroup = null;
     this._frenzyMesh = null;
 
@@ -121,51 +127,56 @@
     var mapW = this.mapConfig.map.width;
     var mapH = this.mapConfig.map.height;
 
-    // 1) 微缩沙盘地面 + 外围绿草延伸底座
+    // 1) 卡通嫩绿棋盘草坪 + 外围深绿草坪延伸
     var outerGeo = new THREE.PlaneGeometry(mapW + 2400, mapH + 2400);
     outerGeo.rotateX(-Math.PI / 2);
-    var outerMesh = new THREE.Mesh(outerGeo, new THREE.MeshStandardMaterial({ color: 0xb9cbb8, roughness: 0.95 }));
+    var outerMesh = new THREE.Mesh(outerGeo, new THREE.MeshStandardMaterial({ color: 0x5ea540, roughness: 0.95 }));
     outerMesh.position.set(mapW / 2, -2, mapH / 2);
     this.scene.add(outerMesh);
 
     var groundGeo = new THREE.PlaneGeometry(mapW, mapH);
     groundGeo.rotateX(-Math.PI / 2);
-    var groundMat = new THREE.MeshStandardMaterial({ map: sh.groundTex, roughness: 0.88, metalness: 0.02 });
+    var groundMat = new THREE.MeshStandardMaterial({ map: sh.groundTex, roughness: 0.90, metalness: 0.02 });
     var ground = new THREE.Mesh(groundGeo, groundMat);
     ground.position.set(mapW / 2, 0, mapH / 2);
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    // 2) 立体砖石墙体（带柔和顶帽；内墙支持高射炮炸毁下沉与复原预警）
+    // 2) 卡通红砖墙体（按每段墙体长度自动适配砖块 UV 比例，绝不拉伸；配暖石顶帽）
     var walls = this.mapConfig.walls;
-    var outerWallMat = new THREE.MeshStandardMaterial({ color: 0x3f4754, map: sh.wallTex, roughness: 0.78 });
-    var innerWallMat = new THREE.MeshStandardMaterial({ color: 0x6b7585, map: sh.wallTex, roughness: 0.72 });
-    var capMat = new THREE.MeshStandardMaterial({ color: 0x9aa3b2, roughness: 0.65 });
-    var warnMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, wireframe: true, transparent: true, opacity: 0.6 });
+    var capMat = new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.70 });
+    var borderCapMat = new THREE.MeshStandardMaterial({ color: 0xd1c4ae, roughness: 0.72 });
+    var warnMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, wireframe: true, transparent: true, opacity: 0.65 });
 
     for (var i = 0; i < walls.length; i++) {
       var w = walls[i];
       var dx = w.endX - w.startX, dy = w.endY - w.startY;
       var len = Math.hypot(dx, dy) + w.thickness;
       var isBorder = w.thickness >= 40;
-      var h = isBorder ? 62 : 40;
-      var thick = isBorder ? w.thickness : Math.max(16, w.thickness + 8);
+      var h = isBorder ? 60 : 40;
+      var thick = isBorder ? w.thickness : Math.max(18, w.thickness + 8);
       var cx = (w.startX + w.endX) / 2;
       var cz = (w.startY + w.endY) / 2;
       var ang = Math.atan2(dy, dx);
+
+      var bTex = (isBorder ? sh.brickDarkTex : sh.brickTex).clone();
+      bTex.needsUpdate = true;
+      bTex.repeat.set(Math.max(1, Math.round(len / 110)), isBorder ? 1.5 : 1);
+      var wallMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.78 });
 
       var grp = new THREE.Group();
       grp.position.set(cx, 0, cz);
       grp.rotation.y = -ang;
 
-      var body = new THREE.Mesh(new THREE.BoxGeometry(len, h, thick), isBorder ? outerWallMat : innerWallMat);
+      var body = new THREE.Mesh(new THREE.BoxGeometry(len, h, thick), wallMat);
       body.position.y = h / 2;
       body.castShadow = true;
       body.receiveShadow = true;
       grp.add(body);
 
-      var cap = new THREE.Mesh(new THREE.BoxGeometry(len + 2, 4, thick + 2), capMat);
-      cap.position.y = h + 1;
+      var cap = new THREE.Mesh(new THREE.BoxGeometry(len + 3, 5, thick + 3), isBorder ? borderCapMat : capMat);
+      cap.position.y = h + 1.5;
+      cap.castShadow = true;
       cap.receiveShadow = true;
       grp.add(cap);
 
@@ -178,8 +189,30 @@
       }
 
       this.scene.add(grp);
-      this._wallMeshes[w.id] = { group: grp, body: body, cap: cap, warn: warn, isBorder: isBorder, fullH: h };
+      this._wallMeshes[w.id] = {
+        group: grp, body: body, cap: cap, warn: warn,
+        isBorder: isBorder, fullH: h,
+        sx: w.startX, sy: w.startY, ex: w.endX, ey: w.endY
+      };
     }
+
+    // 地面柔和瞄准准星（2.5D 透视下大幅提升指哪打哪手感）
+    var aimGrp = new THREE.Group();
+    var aimOuter = new THREE.Mesh(
+      new THREE.RingGeometry(12, 16, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+    );
+    aimOuter.rotation.x = -Math.PI / 2;
+    var aimDot = new THREE.Mesh(
+      new THREE.CircleGeometry(3.2, 12),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    aimDot.rotation.x = -Math.PI / 2;
+    aimGrp.add(aimOuter); aimGrp.add(aimDot);
+    aimGrp.position.y = 2.5;
+    aimGrp.visible = false;
+    this.scene.add(aimGrp);
+    this._aimRing = aimGrp;
   };
 
   Renderer3D.prototype._camDistScale = function () {
@@ -266,49 +299,48 @@
     if (playerId) this._recoil[playerId] = performance.now() + 140;
   };
 
-  // ---- 一次性构建静态机关（冰面/泥沼/草丛/加速带/传送门）----
+  // ---- 一次性构建精细 3D 静态机关（反光冰面/泥沼/草丛/发光箭头加速带/传送门）----
   Renderer3D.prototype._ensureStaticGimmicks = function (state) {
     if (this._staticGimmicksBuilt) return;
     if (!state.boostPads || !state.boostPads.length) return;
     this._staticGimmicksBuilt = true;
+    var sh = A.getShared();
     var i, item;
 
-    // 冰面漂移区
+    // 精细反光冰面漂移区
     if (state.iceZones) {
-      var iceMat = new THREE.MeshStandardMaterial({ color: 0xbbe8fd, roughness: 0.14, metalness: 0.18, transparent: true, opacity: 0.72 });
+      this._iceZonesData = state.iceZones;
       for (i = 0; i < state.iceZones.length; i++) {
         item = state.iceZones[i];
-        var im = new THREE.Mesh(new THREE.CylinderGeometry(item.r, item.r, 1.5, 28), iceMat);
-        im.position.set(item.x, 0.8, item.y);
-        im.receiveShadow = true;
+        var im = A.createIceZoneMesh(item.r);
+        im.position.set(item.x, 0, item.y);
         this.scene.add(im);
       }
     }
-    // 泥沼减速区
+    // 精细泥沼减速区
     if (state.mudZones) {
-      var mudMat = new THREE.MeshStandardMaterial({ color: 0x7c5838, roughness: 0.96, transparent: true, opacity: 0.78 });
+      this._mudZonesData = state.mudZones;
       for (i = 0; i < state.mudZones.length; i++) {
         item = state.mudZones[i];
-        var mm = new THREE.Mesh(new THREE.CylinderGeometry(item.r, item.r, 1.4, 24), mudMat);
-        mm.position.set(item.x, 0.7, item.y);
-        mm.receiveShadow = true;
+        var mm = A.createMudZoneMesh(item.r);
+        mm.position.set(item.x, 0, item.y);
         this.scene.add(mm);
       }
     }
-    // 加速带
+    // 发光箭头加速带
     for (i = 0; i < state.boostPads.length; i++) {
       item = state.boostPads[i];
       var bpGrp = new THREE.Group();
-      bpGrp.position.set(item.x, 1.2, item.y);
+      bpGrp.position.set(item.x, 1.5, item.y);
       var pad = new THREE.Mesh(
-        new THREE.CylinderGeometry(item.r, item.r, 2, 24),
-        new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.25 })
+        new THREE.CylinderGeometry(item.r, item.r + 2, 2.5, 28),
+        new THREE.MeshStandardMaterial({ map: sh.boostTex, emissive: 0x06b6d4, emissiveIntensity: 0.28, roughness: 0.3 })
       );
       var ring = new THREE.Mesh(
-        new THREE.RingGeometry(item.r * 0.74, item.r * 0.94, 24),
-        new THREE.MeshBasicMaterial({ color: 0x0891b2, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+        new THREE.TorusGeometry(item.r, 3, 6, 28),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.85 })
       );
-      ring.rotation.x = -Math.PI / 2; ring.position.y = 1.2;
+      ring.rotation.x = Math.PI / 2; ring.position.y = 1.6;
       bpGrp.add(pad); bpGrp.add(ring);
       this.scene.add(bpGrp);
       this._boostPads.push(ring);
@@ -321,13 +353,13 @@
         var ptGrp = new THREE.Group();
         ptGrp.position.set(item.x, 3, item.y);
         var outerR = new THREE.Mesh(
-          new THREE.TorusGeometry(item.r, 3.2, 8, 24),
-          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.55, roughness: 0.2 })
+          new THREE.TorusGeometry(item.r, 3.6, 8, 24),
+          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6, roughness: 0.2 })
         );
         outerR.rotation.x = Math.PI / 2;
         var innerDisc = new THREE.Mesh(
           new THREE.CircleGeometry(item.r * 0.85, 20),
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.26, side: THREE.DoubleSide })
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.30, side: THREE.DoubleSide })
         );
         innerDisc.rotation.x = -Math.PI / 2;
         ptGrp.add(outerR); ptGrp.add(innerDisc);
@@ -335,15 +367,43 @@
         this._portals.push({ group: ptGrp, dir: item.pair === 0 ? 1 : -1 });
       }
     }
-    // 卡通立体灌木丛
+    // 精细卡通立体灌木丛（支持轻微随风摇曳）
     if (state.bushes) {
       for (i = 0; i < state.bushes.length; i++) {
         item = state.bushes[i];
         var bm = A.createBushMesh(item.r);
         bm.position.set(item.x, 0, item.y);
         this.scene.add(bm);
+        this._bushes3d.push({ mesh: bm, phase: i * 1.1 });
       }
     }
+  };
+
+  /** 墙体被炸毁时生成 10 块红砖碎块 3D 抛物线飞溅 + 烟尘云团 */
+  Renderer3D.prototype._spawnWallDebris = function (wm, now) {
+    var parts = [];
+    var brickGeo = new THREE.BoxGeometry(10, 6, 7);
+    var brickCols = [0xcf583e, 0xb84732, 0xe6dccb];
+    for (var i = 0; i < 10; i++) {
+      var u = (i + 0.5) / 10;
+      var bx = wm.sx + (wm.ex - wm.sx) * u;
+      var bz = wm.sy + (wm.ey - wm.sy) * u;
+      var m = new THREE.Mesh(
+        brickGeo,
+        new THREE.MeshStandardMaterial({ color: brickCols[i % 3], roughness: 0.8 })
+      );
+      m.position.set(bx, 20, bz);
+      var ang = Math.random() * Math.PI * 2;
+      var spd = 70 + Math.random() * 110;
+      m.userData = { sx: bx, sz: bz, vx: Math.cos(ang) * spd, vy: 110 + Math.random() * 80, vz: Math.sin(ang) * spd };
+      this.scene.add(m);
+      parts.push(m);
+    }
+    this._fx3d.push({
+      kind: 'wall_debris',
+      f: { born: now, duration: 720 },
+      meshes: parts
+    });
   };
 
   Renderer3D.prototype._syncWalls = function (brokenWalls, now) {
@@ -352,6 +412,10 @@
       if (wm.isBorder) continue;
       var until = brokenWalls && brokenWalls[id];
       var broken = !!(until && until > now);
+      if (broken && !this._prevBrokenSet[id]) {
+        this._spawnWallDebris(wm, now);
+      }
+      this._prevBrokenSet[id] = broken;
       if (broken) {
         wm.body.visible = false;
         wm.cap.visible = false;
@@ -362,8 +426,8 @@
             wm.warn.material.color.setHex(0xdc2626);
             wm.warn.material.opacity = 0.28 + 0.52 * Math.abs(Math.sin(now * 0.016));
           } else {
-            wm.warn.material.color.setHex(0x9ca3af);
-            wm.warn.material.opacity = 0.16;
+            wm.warn.material.color.setHex(0xd6d3d1);
+            wm.warn.material.opacity = 0.22;
           }
         }
       } else {
@@ -620,16 +684,43 @@
       var extraSt = statusMap[p.playerId] || {};
       tm.setStyle(pf.skin || (isMe ? 'amber' : 'cobalt'), pf.tankClass || 'balanced', p.alive);
 
-      // 位置与迷你化缩放
+      // 位置与迷你化缩放 + 拾取道具 Q 弹放大回弹动效
       tm.root.position.set(p.x, 0, p.y);
-      var targetScale = extraSt.mini ? 0.7 : 1.0;
-      tm.root.scale.setScalar(tm.root.scale.x + (targetScale - tm.root.scale.x) * 0.2);
+      var bounceBoost = (tm.bounceUntil > now) ? (1 + 0.24 * Math.sin(((tm.bounceUntil - now) / 260) * Math.PI)) : 1;
+      var targetScale = (extraSt.mini ? 0.7 : 1.0) * bounceBoost;
+      tm.root.scale.setScalar(tm.root.scale.x + (targetScale - tm.root.scale.x) * 0.28);
 
-      // 车身沿移动方向平滑转向 + 冲刺微微抬头
+      // 车身沿移动方向平滑转向 + 冲刺微微抬头 + 行驶履带尘土/冰花粒子
       var spd = Math.hypot(p.velX || 0, p.velY || 0);
       if (spd > 20 && p.alive) {
         var moveAng = Math.atan2(p.velY, p.velX);
         tm.hullYaw = lerpAngle(tm.hullYaw, -moveAng, 0.22);
+        var lastD = this._lastDustAt[p.playerId] || 0;
+        var dustGap = p.sprint ? 75 : 135;
+        if (spd > 95 && now - lastD >= dustGap && this._fx3d.length < 70) {
+          this._lastDustAt[p.playerId] = now;
+          var onIceD = inWhichBush(p.x, p.y, this._iceZonesData) >= 0;
+          var inMudD = inWhichBush(p.x, p.y, this._mudZonesData) >= 0;
+          var dCol = onIceD ? 0xe0f2fe : (inMudD ? 0x6b472b : 0xd6d3c4);
+          var puff = new THREE.Mesh(
+            new THREE.SphereGeometry(p.sprint ? 4.8 : 3.6, 7, 6),
+            new THREE.MeshBasicMaterial({ color: dCol, transparent: true, opacity: 0.65 })
+          );
+          var bx = p.x - Math.cos(moveAng) * 18 + (Math.random() - 0.5) * 10;
+          var bz = p.y - Math.sin(moveAng) * 18 + (Math.random() - 0.5) * 10;
+          puff.position.set(bx, 5, bz);
+          this.scene.add(puff);
+          this._fx3d.push({ kind: 'dust', f: { born: now, duration: 360 }, meshes: [puff] });
+        }
+      }
+      // 更新自己坦克前方 2.5D 地面瞄准准星
+      if (isMe && this._aimRing) {
+        this._aimRing.visible = !!p.alive;
+        if (p.alive) {
+          var aimA = p.aimAngle || 0;
+          this._aimRing.position.set(p.x + Math.cos(aimA) * 160, 2.5, p.y + Math.sin(aimA) * 160);
+          this._aimRing.rotation.y = now * 0.002;
+        }
       }
       tm.hullGroup.rotation.y = tm.hullYaw;
       tm.hullGroup.rotation.z = p.alive ? (p.sprint && spd > 40 ? 0.08 : 0) : 0.28; // 阵亡歪倒
@@ -692,19 +783,86 @@
           this.scene.add(shell); this.scene.add(warnRing); this.scene.add(innerRing);
           this._fx3d.push({ kind: 'launch', f: f, meshes: [shell, warnRing, innerRing], warnR: warnR });
         } else if (f.kind === 'boom') {
-          var ball = new THREE.Mesh(
+          // 精细复合高射炮/油桶爆炸：白热核 + 橙红火球 + 5 团卡通蘑菇烟云 + 双层冲击波 + 短暂焦黑弹坑
+          var meshesB = [];
+          var coreB = new THREE.Mesh(
+            new THREE.SphereGeometry(1, 12, 10),
+            new THREE.MeshBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.95 })
+          );
+          coreB.position.set(f.x, 14, f.y);
+          var fireB = new THREE.Mesh(
             new THREE.SphereGeometry(1, 14, 10),
-            new THREE.MeshBasicMaterial({ color: 0xff8f00, transparent: true, opacity: 0.75 })
+            new THREE.MeshBasicMaterial({ color: 0xff6d00, transparent: true, opacity: 0.8 })
           );
-          ball.position.set(f.x, 12, f.y);
-          var wave = new THREE.Mesh(
-            new THREE.RingGeometry(0.82, 1, 32),
-            new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+          fireB.position.set(f.x, 16, f.y);
+          var wave1 = new THREE.Mesh(
+            new THREE.RingGeometry(0.84, 1, 32),
+            new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
           );
-          wave.rotation.x = -Math.PI / 2;
-          wave.position.set(f.x, 3, f.y);
-          this.scene.add(ball); this.scene.add(wave);
-          this._fx3d.push({ kind: 'boom', f: f, meshes: [ball, wave], rad: f.radius || 100 });
+          wave1.rotation.x = -Math.PI / 2; wave1.position.set(f.x, 3, f.y);
+          var crater = new THREE.Mesh(
+            new THREE.CircleGeometry((f.radius || 100) * 0.55, 20),
+            new THREE.MeshBasicMaterial({ color: 0x262626, transparent: true, opacity: 0.45 })
+          );
+          crater.rotation.x = -Math.PI / 2; crater.position.set(f.x, 1.8, f.y);
+          meshesB.push(coreB, fireB, wave1, crater);
+          this.scene.add(coreB); this.scene.add(fireB); this.scene.add(wave1); this.scene.add(crater);
+          for (var sm = 0; sm < 5; sm++) {
+            var sa = (sm / 5) * Math.PI * 2 + 0.4;
+            var smoke = new THREE.Mesh(
+              new THREE.SphereGeometry(12 + (sm % 2) * 5, 9, 8),
+              new THREE.MeshStandardMaterial({ color: sm % 2 === 0 ? 0x6b7280 : 0x9ca3af, roughness: 0.95, transparent: true, opacity: 0.72 })
+            );
+            smoke.position.set(f.x + Math.cos(sa) * 16, 18, f.y + Math.sin(sa) * 16);
+            smoke.userData = { ox: Math.cos(sa) * 42, oz: Math.sin(sa) * 42, rise: 58 + (sm % 3) * 18 };
+            this.scene.add(smoke);
+            meshesB.push(smoke);
+          }
+          this._fx3d.push({ kind: 'boom', f: f, meshes: meshesB, rad: f.radius || 100 });
+        } else if (f.kind === 'spark') {
+          // 子弹撞墙 3D 火星四溅
+          var spList = [];
+          var spGeo = new THREE.SphereGeometry(2.6, 6, 6);
+          for (var sk = 0; sk < 6; sk++) {
+            var sm2 = new THREE.Mesh(spGeo, new THREE.MeshBasicMaterial({ color: sk % 2 === 0 ? 0xfef08a : 0xf97316, transparent: true, opacity: 0.95 }));
+            sm2.position.set(f.x, 16, f.y);
+            var ska = (sk / 6) * Math.PI * 2 + Math.random() * 0.5;
+            sm2.userData = { sx: f.x, sz: f.y, vx: Math.cos(ska) * 95, vy: 65 + Math.random() * 45, vz: Math.sin(ska) * 95 };
+            this.scene.add(sm2);
+            spList.push(sm2);
+          }
+          this._fx3d.push({ kind: 'wall_debris', f: f, meshes: spList });
+        } else if (f.kind === 'pickup_burst') {
+          // 道具拾取 3D 彩色光柱 + 扩散环 + 螺旋上升星尘 + 坦克 Q 弹
+          var pkMeta = A.PICKUP_META[f.pickupType] || A.PICKUP_META.bounce;
+          var pCol = pkMeta.color;
+          if (f.playerId && this._players[f.playerId]) {
+            this._players[f.playerId].bounceUntil = now + 260;
+          }
+          var pMeshes = [];
+          var pillar = new THREE.Mesh(
+            new THREE.CylinderGeometry(10, 18, 95, 14, 1, true),
+            new THREE.MeshBasicMaterial({ color: pCol, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+          );
+          pillar.position.set(f.x, 48, f.y);
+          var pring = new THREE.Mesh(
+            new THREE.RingGeometry(12, 18, 22),
+            new THREE.MeshBasicMaterial({ color: pkMeta.glow, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+          );
+          pring.rotation.x = -Math.PI / 2; pring.position.set(f.x, 3, f.y);
+          pMeshes.push(pillar, pring);
+          this.scene.add(pillar); this.scene.add(pring);
+          for (var st = 0; st < 6; st++) {
+            var star = new THREE.Mesh(
+              new THREE.OctahedronGeometry(4, 0),
+              new THREE.MeshBasicMaterial({ color: pkMeta.glow, transparent: true, opacity: 0.95 })
+            );
+            star.userData = { ang: (st / 6) * Math.PI * 2 };
+            star.position.set(f.x, 12, f.y);
+            this.scene.add(star);
+            pMeshes.push(star);
+          }
+          this._fx3d.push({ kind: 'pickup_burst', f: f, meshes: pMeshes });
         } else if (f.kind === 'tank_shatter') {
           var parts = [];
           var pGeo = new THREE.BoxGeometry(6, 6, 6);
@@ -734,10 +892,46 @@
         item.meshes[0].position.set(item.f.fromX + (item.f.toX - item.f.fromX) * t, arcY, item.f.fromY + (item.f.toY - item.f.fromY) * t);
         item.meshes[2].scale.setScalar(Math.max(4, item.warnR * (1 - t)));
       } else if (item.kind === 'boom') {
-        item.meshes[0].scale.setScalar(item.rad * (0.25 + 0.6 * t));
-        item.meshes[0].material.opacity = 0.72 * (1 - t);
-        item.meshes[1].scale.setScalar(item.rad * (0.2 + 0.9 * t));
-        item.meshes[1].material.opacity = 0.85 * (1 - t);
+        var coreM = item.meshes[0], fireM = item.meshes[1], waveM = item.meshes[2], craterM = item.meshes[3];
+        coreM.scale.setScalar(item.rad * (0.28 + 0.35 * t));
+        coreM.material.opacity = Math.max(0, 1 - t * 2.2);
+        fireM.scale.setScalar(item.rad * (0.22 + 0.65 * t));
+        fireM.material.opacity = 0.78 * (1 - t);
+        waveM.scale.setScalar(item.rad * (0.18 + 0.95 * t));
+        waveM.material.opacity = 0.88 * (1 - t);
+        craterM.material.opacity = 0.48 * (1 - t);
+        for (var si = 4; si < item.meshes.length; si++) {
+          var smk = item.meshes[si], sud = smk.userData;
+          smk.position.set(item.f.x + sud.ox * t, 18 + sud.rise * t, item.f.y + sud.oz * t);
+          smk.scale.setScalar(0.8 + t * 1.15);
+          smk.material.opacity = 0.72 * (1 - t);
+        }
+      } else if (item.kind === 'wall_debris') {
+        var dSec = (now - item.f.born) / 1000;
+        for (var di = 0; di < item.meshes.length; di++) {
+          var dm = item.meshes[di], dud = dm.userData;
+          dm.position.set(dud.sx + dud.vx * dSec, Math.max(3, 20 + dud.vy * dSec - 380 * dSec * dSec), dud.sz + dud.vz * dSec);
+          dm.rotation.x += 0.22; dm.rotation.y += 0.16;
+          dm.scale.setScalar(Math.max(0.1, 1 - t * 0.8));
+        }
+      } else if (item.kind === 'pickup_burst') {
+        var pil = item.meshes[0], prg = item.meshes[1];
+        pil.scale.set(1 + t * 0.6, 1 + t * 0.4, 1 + t * 0.6);
+        pil.material.opacity = 0.55 * (1 - t);
+        prg.scale.setScalar(1 + t * 2.2);
+        prg.material.opacity = 0.9 * (1 - t);
+        for (var sti = 2; sti < item.meshes.length; sti++) {
+          var stm = item.meshes[sti], stAng = stm.userData.ang + t * 4.5;
+          var stR = 14 + t * 22;
+          stm.position.set(item.f.x + Math.cos(stAng) * stR, 12 + t * 65, item.f.y + Math.sin(stAng) * stR);
+          stm.rotation.y += 0.2;
+          stm.material.opacity = 1 - t;
+        }
+      } else if (item.kind === 'dust') {
+        var dp = item.meshes[0];
+        dp.position.y += 0.45;
+        dp.scale.setScalar(1 + t * 0.9);
+        dp.material.opacity = 0.6 * (1 - t);
       } else if (item.kind === 'shatter') {
         var sec = (now - item.f.born) / 1000;
         for (var p = 0; p < item.meshes.length; p++) {
@@ -874,9 +1068,13 @@
     var now = state.nowPerf || performance.now();
     this._ensureStaticGimmicks(state);
 
-    // 旋转传送门与加速带呼吸
+    // 旋转传送门 + 灌木丛轻微随风摇曳
     for (var p = 0; p < this._portals.length; p++) {
       this._portals[p].group.rotation.y = now * 0.0025 * this._portals[p].dir;
+    }
+    for (var bIdx = 0; bIdx < this._bushes3d.length; bIdx++) {
+      var bb = this._bushes3d[bIdx];
+      bb.mesh.rotation.z = Math.sin(now * 0.0018 + bb.phase) * 0.025;
     }
 
     // 同步 3D 相机位置（2.5D 俯视 + 轻度震屏）与跟随阳光阴影

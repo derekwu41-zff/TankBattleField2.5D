@@ -1,18 +1,19 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
-  --bg: #f3f1ea;
-  --panel: rgba(252, 251, 247, 0.94);
-  --panel-solid: #fcfbf7;
-  --ink: #1b1e23;
-  --muted: #646b73;
-  --line: #d4cfc2;
-  --line-strong: #232830;
-  --accent: #d97706;
-  --accent-dark: #b45309;
-  --danger: #c81e1e;
-  --ok: #1f7a3e;
-  --shadow: 0 3px 0 rgba(27, 30, 35, 0.10);
-  --shadow-lg: 0 6px 0 rgba(27, 30, 35, 0.14);
+  --bg: #d9edd0;
+  --panel: rgba(255, 252, 244, 0.94);
+  --panel-solid: #fffcf4;
+  --ink: #2b241d;
+  --muted: #6e6256;
+  --line: #d6c8b0;
+  --line-bottom: #b9a484;
+  --line-strong: #3c2f24;
+  --accent: #f59e0b;
+  --accent-dark: #c96f06;
+  --danger: #dc2626;
+  --ok: #22863a;
+  --shadow: 0 5px 0 rgba(43, 36, 29, 0.18), 0 8px 18px rgba(43, 36, 29, 0.14);
+  --shadow-lg: 0 8px 0 rgba(43, 36, 29, 0.24), 0 14px 28px rgba(43, 36, 29, 0.18);
 }
 html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
 body {
@@ -36,17 +37,18 @@ body {
   padding: 14px 18px;
 }
 .hud-left {
-  min-width: 260px;
+  min-width: 264px;
   background: var(--panel);
-  border: 1.5px solid var(--line);
-  border-left: 4px solid var(--accent);
-  border-radius: 8px;
+  border: 2px solid var(--line-strong);
+  border-bottom: 5px solid var(--line-strong);
+  border-radius: 12px;
   padding: 9px 14px 10px;
-  box-shadow: var(--shadow);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.85), var(--shadow);
 }
 .hud-title {
   font-size: 16px; font-weight: 900; letter-spacing: 3px; line-height: 1.1;
   color: var(--ink);
+  text-shadow: 0 1px 0 #fff;
 }
 .stats {
   margin-top: 6px; font-size: 13px; font-weight: 700;
@@ -62,12 +64,13 @@ body {
 .stats .s-online b { color: #1d4ed8; }
 
 .hud-right {
-  pointer-events: auto; width: 252px;
+  pointer-events: auto; width: 254px;
   background: var(--panel);
-  border: 1.5px solid var(--line);
-  border-radius: 8px;
+  border: 2px solid var(--line-strong);
+  border-bottom: 5px solid var(--line-strong);
+  border-radius: 12px;
   padding: 10px 12px;
-  box-shadow: var(--shadow);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.85), var(--shadow);
 }
 .panel-head {
   display: flex; justify-content: space-between; align-items: center; gap: 6px;
@@ -103,12 +106,15 @@ body {
 .rk-god    { background: #1b1e23; color: #fbbf24; }
 
 .mini-btn {
-  pointer-events: auto; font: inherit; font-size: 11.5px; font-weight: 700;
-  padding: 3px 9px; border: 1.5px solid var(--line); border-radius: 5px;
-  background: var(--panel-solid); color: var(--ink); cursor: pointer;
-  transition: border-color .1s, background .1s;
+  pointer-events: auto; font: inherit; font-size: 11.5px; font-weight: 800;
+  padding: 3px 9px; border: 1.5px solid var(--line-strong); border-bottom: 3px solid var(--line-strong);
+  border-radius: 7px;
+  background: #fff9ec; color: var(--ink); cursor: pointer;
+  box-shadow: inset 0 1.5px 0 #fff;
+  transition: transform .08s, border-bottom-width .08s;
 }
-.mini-btn:hover { border-color: var(--ink); background: #fff; }
+.mini-btn:hover { background: #fef3c7; }
+.mini-btn:active { transform: translateY(2px); border-bottom-width: 1.5px; }
 .head-btns { display: inline-flex; gap: 5px; flex-shrink: 0; }
 .lb-toggle-btn { display: none; }
 
@@ -125,8 +131,9 @@ body {
 .minimap-box {
   position: fixed; left: 16px; bottom: 16px; z-index: 5;
   background: var(--panel);
-  border: 1.5px solid var(--line); border-radius: 8px;
-  padding: 7px; box-shadow: var(--shadow);
+  border: 2px solid var(--line-strong); border-bottom: 5px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 7px; box-shadow: inset 0 2px 0 rgba(255,255,255,.85), var(--shadow);
   pointer-events: none;
 }
 .minimap-title {
@@ -138,10 +145,11 @@ body {
 /* ---------- 右下角战斗状态 ---------- */
 .combat-panel {
   position: fixed; right: 16px; bottom: 16px; z-index: 5;
-  width: 224px; padding: 10px 12px;
+  width: 226px; padding: 10px 12px;
   background: var(--panel);
-  border: 1.5px solid var(--line); border-radius: 8px;
-  box-shadow: var(--shadow);
+  border: 2px solid var(--line-strong); border-bottom: 5px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.85), var(--shadow);
   pointer-events: none;
 }
 .combat-title {
@@ -194,11 +202,12 @@ body {
   padding: 18px;
 }
 .card {
-  width: 390px; max-width: 100%; padding: 28px 26px;
+  width: 396px; max-width: 100%; padding: 26px 26px;
   background: var(--panel-solid);
-  border: 2px solid var(--line-strong);
-  border-radius: 10px;
-  box-shadow: var(--shadow-lg);
+  border: 2.5px solid var(--line-strong);
+  border-bottom: 7px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.9), var(--shadow-lg);
   text-align: center;
 }
 .card.wide { width: 460px; }
@@ -492,14 +501,15 @@ body {
   touch-action: none;
   border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font: inherit; font-weight: 800; color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  border: 2px solid rgba(255, 255, 255, 0.72);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+  font: inherit; font-weight: 900; color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  border: 2.5px solid rgba(255, 255, 255, 0.85);
+  border-bottom: 5px solid rgba(43, 36, 29, 0.45);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35), 0 5px 12px rgba(0, 0, 0, 0.24);
   transition: transform .08s, opacity .12s, background .12s;
   outline: none;
 }
-.tbtn.active { transform: scale(0.92); }
+.tbtn.active { transform: translateY(3px) scale(0.95); border-bottom-width: 2.5px; }
 .tbtn-label { font-size: 13px; line-height: 1.1; pointer-events: none; }
 .tbtn-cd { font-size: 11px; font-weight: 800; pointer-events: none; font-variant-numeric: tabular-nums; }
 
