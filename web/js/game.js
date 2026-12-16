@@ -74,7 +74,8 @@
     escSkinPicker: document.getElementById('esc-skin-picker'),
     escMsg: document.getElementById('esc-msg'),
     btnEmoteToggle: document.getElementById('btn-emote-toggle'),
-    emoteBar: document.getElementById('emote-bar')
+    emoteBar: document.getElementById('emote-bar'),
+    btnOrient: document.getElementById('btn-orient')
   };
 
   // ---- 状态 ----
@@ -182,6 +183,9 @@
     if (document.body) document.body.classList.toggle('is-mobile', m);
     if (el.mobileControls) {
       el.mobileControls.classList.toggle('hidden', !(m && S.joined));
+    }
+    if (el.btnOrient) {
+      el.btnOrient.textContent = global.innerWidth > global.innerHeight ? '竖屏' : '横屏';
     }
     if (changed) {
       renderLiveLeaderboard();
@@ -342,7 +346,7 @@
             });
           }
         }
-        // 10 秒连杀全服广播 + 己方语音播报 + 奖励飘字 + 清高射炮本地冷却
+        // 连杀全服广播 + 己方语音播报 + 坦克上方连续增益文字提示 + 清高射炮本地冷却
         if (!data.suicide && data.multiKill >= 2) {
           var mk = data.multiKill;
           var mkTitle = mk === 2 ? '二连击破'
@@ -355,17 +359,25 @@
             if (data.artilleryReset) S.lastArtilleryAt = 0;
             if (global.TankAudio.multiKill) global.TankAudio.multiKill(mk);
             if (S.renderer && S.renderer.triggerShake) S.renderer.triggerShake(mk >= 4 ? 7.5 : 5.5, 220);
-            var mkReward = mk === 2 ? '二连击破! 回血+高射炮刷新'
-              : (mk === 3 ? '三连决胜! 护盾+8s急速'
-                : (mk === 4 ? '四连超凡! 满血护盾+10s巨弹'
-                  : (mk === 5 ? '五连绝世! 血上限+2 散射连发' : '超神! 血上限+1 回血+清CD')));
+            var mkLines = mk === 2
+              ? [{ t: '二连击破!', c: '#f59e0b', s: 18 }, { t: '生命 +1', c: '#22c55e', s: 15 }, { t: '高射炮冷却清零!', c: '#ef4444', s: 15 }]
+              : (mk === 3
+                ? [{ t: '三连决胜!', c: '#f97316', s: 18 }, { t: '护盾 +1', c: '#3b82f6', s: 15 }, { t: '高射炮急速 8s', c: '#ea580c', s: 15 }]
+                : (mk === 4
+                  ? [{ t: '四连超凡!', c: '#c026d3', s: 19 }, { t: '生命回满 + 护盾', c: '#22c55e', s: 15 }, { t: '巨型炮弹 10s', c: '#ea580c', s: 15 }]
+                  : (mk === 5
+                    ? [{ t: '五连绝世!', c: '#dc2626', s: 20 }, { t: '生命上限 +2 回满', c: '#16a34a', s: 15 }, { t: '护盾 + 散射连发 12s', c: '#7e22ce', s: 15 }]
+                    : [{ t: '超神 ×' + mk + '!', c: '#dc2626', s: 20 }, { t: '生命上限 +1 · 回血 +2', c: '#16a34a', s: 15 }, { t: '高射炮冷却清零!', c: '#f59e0b', s: 15 }])));
             var meMk = global.__tankDebug.self;
             if (meMk) {
-              S.fx.push({
-                kind: 'float_text', x: meMk.x, y: meMk.y - 26,
-                text: mkReward, color: '#f59e0b', size: 17,
-                born: performance.now(), duration: 1800
-              });
+              var nowMk = performance.now();
+              for (var ml = 0; ml < mkLines.length; ml++) {
+                S.fx.push({
+                  kind: 'float_text', x: meMk.x, y: meMk.y - 18,
+                  text: mkLines[ml].t, color: mkLines[ml].c, size: mkLines[ml].s,
+                  born: nowMk + ml * 240, duration: 1500
+                });
+              }
             }
           }
         }
@@ -408,11 +420,20 @@
           S.airdrop = null;
           showBanner((data.nickname || '玩家') + ' 夺得了黄金空投', 'airdrop', 3500);
           if (data.x != null && data.y != null) {
-            S.fx.push({
-              kind: 'float_text', x: data.x, y: data.y,
-              text: '黄金空投!', color: '#ff8f00', size: 18,
-              born: performance.now(), duration: 1100
-            });
+            var nowAd = performance.now();
+            var adLines = [
+              { t: '黄金空投!', c: '#f59e0b', s: 19 },
+              { t: '生命回满!', c: '#22c55e', s: 15 },
+              { t: '护盾 +2', c: '#2563eb', s: 15 },
+              { t: '急速 + 连射 25s', c: '#7e22ce', s: 15 }
+            ];
+            for (var al = 0; al < adLines.length; al++) {
+              S.fx.push({
+                kind: 'float_text', x: data.x, y: data.y,
+                text: adLines[al].t, color: adLines[al].c, size: adLines[al].s,
+                born: nowAd + al * 230, duration: 1450
+              });
+            }
           }
           if (data.playerId === S.myId && global.TankAudio.pickup) global.TankAudio.pickup();
         } else if (data.phase === 'expired') {
@@ -887,6 +908,38 @@
     document.getElementById('game').addEventListener('contextmenu', function (e) {
       e.preventDefault(); // 禁用右键菜单，右键专用于高射炮
     });
+
+    // 移动端右上角强制横屏 / 竖屏切换按钮（自动全屏并锁定屏幕方向，不支持时给出友好提示）
+    if (el.btnOrient) {
+      el.btnOrient.addEventListener('click', function () {
+        var wantLandscape = global.innerWidth <= global.innerHeight;
+        var target = wantLandscape ? 'landscape' : 'portrait';
+        var docEl = document.documentElement;
+        var reqFs = !document.fullscreenElement && docEl
+          ? (docEl.requestFullscreen || docEl.webkitRequestFullscreen)
+          : null;
+        var lockOrient = function () {
+          if (global.screen && global.screen.orientation && typeof global.screen.orientation.lock === 'function') {
+            global.screen.orientation.lock(target).then(function () {
+              setTimeout(updateMobileMode, 160);
+            }).catch(function () {
+              showBanner('当前浏览器限制锁定方向，请旋转手机切换横竖屏', '', 2800);
+            });
+          } else {
+            showBanner('当前设备不支持自动锁屏，请旋转手机切换横竖屏', '', 2800);
+          }
+        };
+        if (reqFs) {
+          try {
+            var p = reqFs.call(docEl);
+            if (p && typeof p.then === 'function') p.then(lockOrient, lockOrient);
+            else lockOrient();
+          } catch (e) { lockOrient(); }
+        } else {
+          lockOrient();
+        }
+      });
+    }
 
     bindTouchControls();
 

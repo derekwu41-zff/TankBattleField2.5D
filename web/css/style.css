@@ -545,7 +545,7 @@ input[type="text"], textarea { cursor: text; }
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
   bottom: max(16px, env(safe-area-inset-bottom));
-  width: 158px; height: 138px;
+  width: 170px; height: 158px;
   pointer-events: none;
   touch-action: none;
 }
@@ -582,8 +582,9 @@ input[type="text"], textarea { cursor: text; }
 .tbtn-label { position: relative; z-index: 1; font-size: 14px; line-height: 1.1; pointer-events: none; }
 .tbtn-cd { position: relative; z-index: 1; font-size: 11px; font-weight: 800; pointer-events: none; font-variant-numeric: tabular-nums; }
 
+/* 竖屏模式下发射与高射炮按钮抬高至 bottom:31px，垂直中心(69px)与左侧移动摇杆(138px/2)齐平 */
 .tbtn-fire {
-  right: 2px; bottom: 2px;
+  right: 2px; bottom: 31px;
   width: 76px; height: 76px;
   background: rgba(217, 119, 6, 0.62);
 }
@@ -591,7 +592,7 @@ input[type="text"], textarea { cursor: text; }
 .tbtn-fire.active { background: rgba(217, 119, 6, 0.90); }
 
 .tbtn-art {
-  right: 90px; bottom: 2px;
+  right: 90px; bottom: 31px;
   width: 76px; height: 76px;
   background: rgba(200, 30, 30, 0.60);
 }
@@ -600,7 +601,7 @@ input[type="text"], textarea { cursor: text; }
 .tbtn-art.cooling { background: rgba(80, 86, 94, 0.46); border-color: rgba(255, 255, 255, 0.45); }
 
 .tbtn-emote {
-  right: 16px; bottom: 88px;
+  right: 16px; bottom: 118px;
   width: 40px; height: 40px;
   font-size: 17px;
   background: rgba(252, 251, 247, 0.68);
@@ -609,7 +610,7 @@ input[type="text"], textarea { cursor: text; }
   border-color: rgba(27, 30, 35, 0.28);
 }
 .emote-bar {
-  position: absolute; right: 62px; bottom: 90px;
+  position: absolute; right: 62px; bottom: 120px;
   display: flex; gap: 5px; padding: 3px 6px;
   border-radius: 999px;
   background: rgba(252, 251, 247, 0.92);
@@ -624,6 +625,8 @@ input[type="text"], textarea { cursor: text; }
 }
 
 /* ---------- 移动端 UI 重构：紧凑一体顶栏 + 可折叠榜单 + 对称侧翼 ---------- */
+.orient-btn { display: none; }
+body.is-mobile .orient-btn { display: inline-flex; }
 body.is-mobile .tip { display: none !important; }
 body.is-mobile .lb-toggle-btn { display: inline-flex; }
 
@@ -737,21 +740,29 @@ body.is-mobile .kill-feed {
 }
 body.is-mobile .kf-item { font-size: 10px; padding: 2px 7px; }
 
-/* 手机横屏（高度较小）：战斗状态移到小地图右侧并排，保证中央视野开阔不挡摇杆 */
+/* 手机横屏（高度较小）：战斗状态移到小地图右侧并排；摇杆与发射按钮往屏幕中间靠拢，且高射炮与开火严格同大 */
 @media (max-height: 480px) {
   body.is-mobile .combat-panel {
     left: calc(max(10px, env(safe-area-inset-left)) + 96px);
     top: calc(max(8px, env(safe-area-inset-top)) + 38px);
     width: 130px;
   }
-  body.is-mobile .joy-zone { width: 118px; height: 118px; left: max(12px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); }
-  body.is-mobile .joy-base { width: 96px; height: 96px; }
-  body.is-mobile .joy-knob { width: 40px; height: 40px; }
-  body.is-mobile .touch-actions { width: 144px; height: 124px; right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
-  body.is-mobile .tbtn-fire { width: 66px; height: 66px; }
-  body.is-mobile .tbtn-art { width: 52px; height: 52px; right: 76px; bottom: 8px; }
-  body.is-mobile .tbtn-emote { width: 36px; height: 36px; right: 12px; bottom: 78px; font-size: 15px; }
-  body.is-mobile .emote-bar { right: 54px; bottom: 78px; }
+  body.is-mobile .joy-zone {
+    width: 122px; height: 122px;
+    left: calc(max(14px, env(safe-area-inset-left)) + 34px);
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+  body.is-mobile .joy-base { width: 98px; height: 98px; }
+  body.is-mobile .joy-knob { width: 42px; height: 42px; }
+  body.is-mobile .touch-actions {
+    width: 166px; height: 132px;
+    right: calc(max(14px, env(safe-area-inset-right)) + 34px);
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+  body.is-mobile .tbtn-fire { width: 72px; height: 72px; right: 2px; bottom: 25px; }
+  body.is-mobile .tbtn-art { width: 72px; height: 72px; right: 86px; bottom: 25px; }
+  body.is-mobile .tbtn-emote { width: 36px; height: 36px; right: 12px; bottom: 106px; font-size: 15px; }
+  body.is-mobile .emote-bar { right: 54px; bottom: 106px; }
 }
 
 /* 弹窗/登录/结算卡片在手机窄屏与横屏下自适应 */

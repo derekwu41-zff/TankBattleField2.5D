@@ -129,8 +129,12 @@ export class GameRoom {
       return { id: `BS_${i}`, x: p.x, y: p.y, r: 142 };
     });
     const crateAnchors = [
+      // 中腹木箱
       [1500, 1500], [2500, 2500], [2500, 1500], [1500, 2500],
       [2000, 1500], [2000, 2500], [1500, 2000], [2500, 2000],
+      // 边缘区域增设木箱
+      [420, 1300], [420, 2700], [3580, 1300], [3580, 2700],
+      [1300, 420], [2700, 420], [1300, 3580], [2700, 3580],
     ];
     this.crates = crateAnchors.map(([x, y], i) => {
       const p = pickSafe(x, y, 46);
@@ -145,11 +149,13 @@ export class GameRoom {
       const p = pickSafe(x, y, 48);
       return { id: `PT_${i}`, pair, x: p.x, y: p.y, r: 34, color };
     });
-    // 6 个红色油桶（其中 2 组双桶相邻，可触发连环爆破）
+    // 12 个红色油桶（中腹连环桶 + 边缘区域油桶，边缘交火更刺激）
     const barrelAnchors = [
       [1820, 1820], [1915, 1845],
       [2180, 2180], [2085, 2155],
       [1200, 1200], [2800, 2800],
+      [460, 2000], [3540, 2000], [2000, 460], [2000, 3540],
+      [780, 780], [3220, 3220],
     ];
     this.barrels = barrelAnchors.map(([x, y], i) => {
       const p = pickSafe(x, y, 40);
@@ -1692,15 +1698,19 @@ export class GameRoom {
         return;
       }
       if (now < this.nextAirdropAt) return;
-      // 在地图中腹区域 [900..width-900] 挑一个远离墙体的落点
-      const minX = 900, maxX = config.map.width - 900;
-      const minY = 900, maxY = config.map.height - 900;
+      // 60% 中腹区域 [900..width-900]，40% 地图外围边缘环带 [260..width-260]（提升边缘空投概率）
+      const spawnEdge = Math.random() < 0.4;
+      const minX = spawnEdge ? 260 : 900, maxX = config.map.width - minX;
+      const minY = spawnEdge ? 260 : 900, maxY = config.map.height - minY;
       let pos: Vec2 = { x: config.map.width / 2, y: config.map.height / 2 };
       for (let attempt = 0; attempt < 60; attempt++) {
         const cand = {
           x: Math.round(minX + Math.random() * (maxX - minX)),
           y: Math.round(minY + Math.random() * (maxY - minY)),
         };
+        if (spawnEdge && cand.x > 850 && cand.x < config.map.width - 850 && cand.y > 850 && cand.y < config.map.height - 850) {
+          continue;
+        }
         const near = this.grid.query(cand.x, cand.y, 90);
         if (!near.some(w => clearanceToWall(cand, w) < 46)) { pos = cand; break; }
       }

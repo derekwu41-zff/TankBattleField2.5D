@@ -248,6 +248,10 @@
     var shortSide = Math.min(this.screenW, this.screenH);
     var isMobile = document.body && document.body.classList.contains('is-mobile');
     if (!isMobile && shortSide >= 740) return 1.0;
+    // 移动端横屏（宽>高）：收紧视野防止画面过宽，坦克与子弹更清晰易瞄准
+    if (isMobile && this.screenW > this.screenH) {
+      return Math.max(0.86, Math.min(1.14, 460 / Math.max(300, shortSide)));
+    }
     var base = Math.max(1.0, Math.min(1.55, 720 / Math.max(300, shortSide)));
     return isMobile ? base * 1.14 : base;
   };
@@ -1137,23 +1141,24 @@
       sc = this.projectToScreen(p.x, 42, p.y);
       if (!sc.visible || sc.x < -80 || sc.x > this.screenW + 80 || sc.y < -60 || sc.y > this.screenH + 60) continue;
 
-      // 血条
+      // 血条（加宽加粗并带深色描边，更醒目）
       var maxHp = p.maxHealth || this.gameConfig.tank.maxHealth;
-      var hpW = 40;
-      ctx.fillStyle = 'rgba(20,23,28,0.45)';
-      ctx.fillRect(sc.x - hpW / 2, sc.y - 10, hpW, 5);
+      var hpW = 54, hpH = 7.5;
+      var hpX = sc.x - hpW / 2, hpY = sc.y - 14;
+      ctx.fillStyle = 'rgba(30,22,16,0.78)';
+      ctx.fillRect(hpX - 1.5, hpY - 1.5, hpW + 3, hpH + 3);
       ctx.fillStyle = p.health > 1 ? '#22c55e' : '#ef4444';
-      ctx.fillRect(sc.x - hpW / 2, sc.y - 10, hpW * Math.max(0, p.health) / maxHp, 5);
+      ctx.fillRect(hpX, hpY, hpW * Math.max(0, p.health) / maxHp, hpH);
 
-      // 昵称
-      ctx.font = '700 11.5px sans-serif';
+      // 昵称（适度放大并强化白边，在草坪与红砖上更清晰）
+      ctx.font = '800 13.5px sans-serif';
       ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = 3.6;
+      ctx.strokeStyle = 'rgba(255,255,255,0.96)';
       var label = p.nickname + (isMe ? ' (你)' : '') + (item.inBush ? ' [隐身]' : '');
-      ctx.strokeText(label, sc.x, sc.y + 8);
-      ctx.fillStyle = isMe ? '#b45309' : '#1f2937';
-      ctx.fillText(label, sc.x, sc.y + 8);
+      ctx.strokeText(label, sc.x, sc.y + 10);
+      ctx.fillStyle = isMe ? '#b45309' : '#1b1e23';
+      ctx.fillText(label, sc.x, sc.y + 10);
 
       // 段位 / 宿敌
       var streak = bountyMap[p.playerId] || 0;
@@ -1161,10 +1166,10 @@
       if (p.alive && (streak >= 1 || isNem)) {
         var badge = isNem ? '[宿敌]'
           : (streak >= 10 ? '战神' : (streak >= 7 ? '统帅' : (streak >= 5 ? '王牌' : (streak >= 3 ? '猎手' : (streak >= 2 ? '精英' : '新锐')))));
-        ctx.font = '900 11px sans-serif';
-        ctx.strokeText(badge, sc.x, sc.y - 16);
+        ctx.font = '900 12.5px sans-serif';
+        ctx.strokeText(badge, sc.x, sc.y - 20);
         ctx.fillStyle = isNem ? '#dc2626' : (streak >= 10 ? '#1b1e23' : (streak >= 7 ? '#5b21b6' : '#b45309'));
-        ctx.fillText(badge, sc.x, sc.y - 16);
+        ctx.fillText(badge, sc.x, sc.y - 20);
       }
 
       // 快捷表情气泡
@@ -1225,11 +1230,12 @@
       ctx.fillText(meta.mark, sc.x, sc.y);
     }
 
-    // 3) 伤害 / 护盾 / 拾取飘字
+    // 3) 伤害 / 护盾 / 拾取 / 连续增益飘字（支持 born 延迟错峰依次飘出）
     var fx = state.fx || [];
     for (i = 0; i < fx.length; i++) {
       var f = fx[i];
       if (f.kind !== 'float_text') continue;
+      if (now < f.born) continue;
       var t = Math.max(0, Math.min(1, (now - f.born) / f.duration));
       sc = this.projectToScreen(f.x, 32 + t * 44, f.y);
       if (!sc.visible) continue;
