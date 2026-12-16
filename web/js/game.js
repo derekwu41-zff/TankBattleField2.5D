@@ -340,6 +340,33 @@
             });
           }
         }
+        // 10 秒连杀全服广播 + 己方语音播报 + 奖励飘字 + 清高射炮本地冷却
+        if (!data.suicide && data.multiKill >= 2) {
+          var mk = data.multiKill;
+          var mkTitle = mk === 2 ? '二连击破'
+            : (mk === 3 ? '三连决胜'
+              : (mk === 4 ? '四连超凡'
+                : (mk === 5 ? '五连绝世' : ('超神 ×' + mk))));
+          var mkCls = mk === 2 ? 'mk-2' : (mk === 3 ? 'mk-3' : (mk === 4 ? 'mk-4' : (mk === 5 ? 'mk-5' : 'mk-god')));
+          showBanner('🔥 ' + (data.killerName || '玩家') + ' · ' + mkTitle + '！', mkCls, mk >= 5 ? 4500 : 3600);
+          if (data.killerId === S.myId) {
+            if (data.artilleryReset) S.lastArtilleryAt = 0;
+            if (global.TankAudio.multiKill) global.TankAudio.multiKill(mk);
+            if (S.renderer && S.renderer.triggerShake) S.renderer.triggerShake(mk >= 4 ? 7.5 : 5.5, 220);
+            var mkReward = mk === 2 ? '二连击破! 回血+高射炮刷新'
+              : (mk === 3 ? '三连决胜! 护盾+8s急速'
+                : (mk === 4 ? '四连超凡! 满血护盾+10s巨弹'
+                  : (mk === 5 ? '五连绝世! 血上限+2 散射连发' : '超神! 血上限+1 回血+清CD')));
+            var meMk = global.__tankDebug.self;
+            if (meMk) {
+              S.fx.push({
+                kind: 'float_text', x: meMk.x, y: meMk.y - 26,
+                text: mkReward, color: '#f59e0b', size: 17,
+                born: performance.now(), duration: 1800
+              });
+            }
+          }
+        }
         pushKillFeed(data);
         if (data.victimId === S.myId) showDead(data);
         break;

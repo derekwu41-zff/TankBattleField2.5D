@@ -455,6 +455,35 @@ input[type="text"], textarea { cursor: text; }
   0%   { opacity: 0; transform: translateX(-50%) translateY(-10px) scale(0.88); }
   100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
 }
+.event-banner.mk-2 {
+  background: linear-gradient(135deg, #d97706, #f59e0b);
+  border: 2px solid #fef08a;
+  box-shadow: 0 5px 0 rgba(120, 53, 15, 0.55), 0 8px 22px rgba(245, 158, 11, 0.45);
+  font-size: 15px; padding: 8px 22px;
+  animation: bannerPop 0.28s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+.event-banner.mk-3 {
+  background: linear-gradient(135deg, #dc2626, #f97316);
+  border: 2px solid #fde047;
+  box-shadow: 0 5px 0 rgba(127, 29, 29, 0.6), 0 10px 24px rgba(239, 68, 68, 0.5);
+  font-size: 16px; padding: 8px 24px;
+  animation: bannerPop 0.3s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+.event-banner.mk-4 {
+  background: linear-gradient(135deg, #7e22ce, #ec4899);
+  border: 2px solid #fde68a;
+  box-shadow: 0 5px 0 rgba(88, 28, 135, 0.6), 0 10px 26px rgba(192, 38, 211, 0.52);
+  font-size: 16.5px; padding: 9px 26px;
+  animation: bannerPop 0.3s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+.event-banner.mk-5, .event-banner.mk-god {
+  background: linear-gradient(135deg, #991b1b, #d97706, #dc2626);
+  border: 2.5px solid #fef08a;
+  box-shadow: 0 6px 0 rgba(69, 10, 10, 0.68), 0 0 28px rgba(251, 191, 36, 0.72);
+  font-size: 17.5px; padding: 9px 28px;
+  letter-spacing: 1px;
+  animation: bannerPop 0.32s cubic-bezier(0.22, 1.5, 0.36, 1);
+}
 .kill-feed {
   position: fixed; top: 52px; left: 50%; transform: translateX(-50%);
   z-index: 14; pointer-events: none;

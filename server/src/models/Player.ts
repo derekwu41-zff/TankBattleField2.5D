@@ -42,6 +42,8 @@ export interface Player {
   kills: number;          // 本局击杀
   deaths: number;         // 本局死亡
   streak: number;         // 当前连杀数（>=2 军衔进化，>=3 赏金目标，死亡清零）
+  multiKill: number;      // 10 秒内连续击杀计数（超时或阵亡清零）
+  lastKillAt: number;     // 上次击杀时间戳 ms
   nemesisId: string | null; // 最近击杀自己的宿敌 ID（复仇成功后清零）
   portalCooldownUntil: number; // 传送门个人冷却到期时间戳 ms
   totalKills: number;     // 永久（来自 DB，击杀时同步 +1）
@@ -101,6 +103,8 @@ export function createPlayer(init: {
     kills: 0,
     deaths: 0,
     streak: 0,
+    multiKill: 0,
+    lastKillAt: 0,
     nemesisId: null,
     portalCooldownUntil: 0,
     totalKills: init.totalKills,

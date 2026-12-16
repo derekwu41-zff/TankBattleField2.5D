@@ -1846,6 +1846,16 @@ export class GameRoom {
       if (revenge) killer.nemesisId = null;
       const prevStreak = killer.streak;
       killer.streak += 1;
+      // 10 秒内不间断连杀判定（二连击破 / 三连决胜 / 四连超凡 / 五连绝世 / 超神）
+      if (killer.lastKillAt > 0 && now - killer.lastKillAt <= 10000) {
+        killer.multiKill += 1;
+      } else {
+        killer.multiKill = 1;
+      }
+      killer.lastKillAt = now;
+      const mk = killer.multiKill;
+      let artilleryReset = false;
+
       killer.kills += 1 + (bountyClaimed ? 1 : 0) + (inFrenzy ? 1 : 0); // 赏金/狂暴圈内击杀额外加分
       killer.totalKills += 1;
       victim.totalDeaths += 1;
@@ -1863,6 +1873,37 @@ export class GameRoom {
         if (bountyClaimed) {
           killer.shield = Math.min(config.pickup.shieldMax, this.shieldOf(killer) + 1);
         }
+        // 10 秒连杀阶梯奖励
+        const baseHp = TANK_CLASSES[killer.tankClass]?.baseHealth ?? config.tank.maxHealth;
+        const maxBonusHp = Math.max(0, config.pickup.healthMax - baseHp);
+        if (mk === 2) {
+          // 二连击破：额外回血 +1 + 高射炮冷却清零
+          killer.health = Math.min(this.effectiveMaxHealth(killer), killer.health + 1);
+          killer.lastArtilleryTime = 0;
+          artilleryReset = true;
+        } else if (mk === 3) {
+          // 三连决胜：+1 层护盾 + 8 秒高射炮急速
+          killer.shield = Math.min(config.pickup.shieldMax, this.shieldOf(killer) + 1);
+          killer.rapidUntil = Math.max(killer.rapidUntil, now) + 8000;
+        } else if (mk === 4) {
+          // 四连超凡：回满血 + 1 层护盾 + 10 秒巨型炮弹
+          killer.health = this.effectiveMaxHealth(killer);
+          killer.shield = Math.min(config.pickup.shieldMax, this.shieldOf(killer) + 1);
+          killer.giantUntil = Math.max(killer.giantUntil, now) + 10000;
+        } else if (mk === 5) {
+          // 五连绝世：生命上限 +2 并回满 + 护盾至少 2 层 + 12 秒散射与连发
+          killer.bonusHealth = Math.min(maxBonusHp, killer.bonusHealth + 2);
+          killer.health = this.effectiveMaxHealth(killer);
+          killer.shield = Math.min(config.pickup.shieldMax, Math.max(this.shieldOf(killer), 2));
+          killer.spreadUntil = Math.max(killer.spreadUntil, now) + 12000;
+          killer.burstUntil = Math.max(killer.burstUntil, now) + 12000;
+        } else if (mk > 5) {
+          // 超神：每追加 1 杀 生命上限 +1 + 回血 +2 + 高射炮冷却清零
+          killer.bonusHealth = Math.min(maxBonusHp, killer.bonusHealth + 1);
+          killer.health = Math.min(this.effectiveMaxHealth(killer), killer.health + 2);
+          killer.lastArtilleryTime = 0;
+          artilleryReset = true;
+        }
       }
       // 事务写入永久统计（只在真人击杀真人时双写库，避免机器人脏数据污染永久榜）
       if (!killer.isBot && !victim.isBot) {
@@ -1877,6 +1918,8 @@ export class GameRoom {
         killerName: killer.nickname, victimName: victim.nickname,
         killerKills: killer.kills,
         streak: killer.streak,
+        multiKill: mk,
+        artilleryReset,
         victimStreak,
         victimSurvivedMs: survived,
         bountyClaimed,
@@ -1915,6 +1958,8 @@ export class GameRoom {
     p.health = this.effectiveMaxHealth(p); // 恢复对应职业基础生命
     p.alive = true;
     p.streak = 0;
+    p.multiKill = 0;
+    p.lastKillAt = 0;
     p.respawnAt = 0;
     p.corpseUntil = 0;
     p.invulnUntil = now + 2000;  // 复活后 2 秒无敌保护

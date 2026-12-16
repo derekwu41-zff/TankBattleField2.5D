@@ -515,6 +515,62 @@
     src.start(t);
   };
 
+  /** 10 秒连杀史诗号角和弦 + 本地中文语音播报（Web Speech API，零服务端带宽，不支持时优雅回退纯音效）。 */
+  AudioEngine.prototype.multiKill = function (count) {
+    if (!this.enabled) return;
+    // 1) WebAudio 渐强升调史诗和弦（随连杀数升高音阶）
+    if (this.unlocked && this.ctx) {
+      var ctx = this.ctx;
+      var t = ctx.currentTime;
+      var chords = {
+        2: [523.25, 659.25],                   // C5 -> E5
+        3: [523.25, 659.25, 783.99],           // C5 -> E5 -> G5
+        4: [587.33, 739.99, 880.00, 1174.66],  // D5 亮和大三+高八度
+        5: [659.25, 830.61, 987.77, 1318.51]   // E5 史诗大三+高八度
+      };
+      var notes = chords[count] || [659.25, 830.61, 987.77, 1318.51, 1567.98];
+      for (var i = 0; i < notes.length; i++) {
+        var osc = ctx.createOscillator();
+        osc.type = i === notes.length - 1 ? 'triangle' : 'sawtooth';
+        var nt = t + i * 0.065;
+        osc.frequency.setValueAtTime(notes[i], nt);
+        var lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 2400;
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, nt);
+        g.gain.exponentialRampToValueAtTime(0.16, nt + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, nt + 0.42);
+        osc.connect(lp); lp.connect(g); g.connect(this.master);
+        osc.start(nt); osc.stop(nt + 0.44);
+      }
+    }
+    // 2) 本地中文语音播报连杀 Slogan（仅己方触发时调用）
+    try {
+      var synth = global.speechSynthesis;
+      if (synth && typeof global.SpeechSynthesisUtterance === 'function') {
+        var slogan = count === 2 ? '二连击破！'
+          : (count === 3 ? '三连决胜！'
+            : (count === 4 ? '四连超凡！'
+              : (count === 5 ? '五连绝世！' : '无人能挡，超神啦！')));
+        synth.cancel();
+        var u = new global.SpeechSynthesisUtterance(slogan);
+        u.lang = 'zh-CN';
+        u.rate = 1.15;
+        u.pitch = count >= 5 ? 1.12 : 1.06;
+        u.volume = 0.95;
+        var voices = synth.getVoices ? synth.getVoices() : [];
+        for (var v = 0; v < voices.length; v++) {
+          if (voices[v].lang && voices[v].lang.toLowerCase().indexOf('zh') === 0) {
+            u.voice = voices[v];
+            break;
+          }
+        }
+        synth.speak(u);
+      }
+    } catch (e) { /* 浏览器不支持 TTS 时静默回退至上方 WebAudio 音效 */ }
+  };
+
   /** 静音（例如失焦或死亡时）。 */
   AudioEngine.prototype.silence = function () {
     if (!this.enabled || !this.unlocked || !this.ctx) return;
