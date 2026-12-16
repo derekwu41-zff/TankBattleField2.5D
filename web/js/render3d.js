@@ -42,6 +42,8 @@
     this._damageFlashUntil = 0;
     this._damageFlashDur = 280;
     this._recoil = Object.create(null);
+    this._sprintZoom = 1.0;
+    this._landmarks = [];
 
     // 2D 清晰文字/血条/飘字叠加层
     this.overlay = document.getElementById('hud-overlay');
@@ -213,13 +215,32 @@
     aimGrp.visible = false;
     this.scene.add(aimGrp);
     this._aimRing = aimGrp;
+
+    // 3) 四大象限外围纯装饰 2.5D 卡通地标（风车/古井/路牌/营地帐篷，无碰撞，提升方位感与沙盘趣味）
+    var landmarkSpecs = [
+      { kind: 'windmill', x: -85, z: -85, rotY: 0.6 },
+      { kind: 'well',     x: mapW + 85, z: -85, rotY: -0.5 },
+      { kind: 'signpost', x: -85, z: mapH + 85, rotY: 0.8 },
+      { kind: 'camp',     x: mapW + 85, z: mapH + 85, rotY: -0.7 },
+      { kind: 'windmill', x: mapW * 0.5, z: -95, rotY: 0.1 },
+      { kind: 'camp',     x: -95, z: mapH * 0.5, rotY: 1.4 }
+    ];
+    for (var li = 0; li < landmarkSpecs.length; li++) {
+      var ls = landmarkSpecs[li];
+      var lm = A.createLandmarkMesh(ls.kind);
+      lm.group.position.set(ls.x, 0, ls.z);
+      lm.group.rotation.y = ls.rotY;
+      this.scene.add(lm.group);
+      this._landmarks.push(lm);
+    }
   };
 
   Renderer3D.prototype._camDistScale = function () {
     var shortSide = Math.min(this.screenW, this.screenH);
     var isMobile = document.body && document.body.classList.contains('is-mobile');
     if (!isMobile && shortSide >= 740) return 1.0;
-    return Math.max(1.0, Math.min(1.55, 720 / Math.max(300, shortSide)));
+    var base = Math.max(1.0, Math.min(1.55, 720 / Math.max(300, shortSide)));
+    return isMobile ? base * 1.14 : base;
   };
 
   Renderer3D.prototype.resize = function () {
@@ -296,7 +317,13 @@
   };
 
   Renderer3D.prototype.triggerRecoil = function (playerId) {
-    if (playerId) this._recoil[playerId] = performance.now() + 140;
+    if (playerId) this._recoil[playerId] = performance.now() + 150;
+  };
+
+  Renderer3D.prototype.triggerHitFlash = function (playerId) {
+    if (playerId && this._players[playerId]) {
+      this._players[playerId].hitFlashUntil = performance.now() + 95;
+    }
   };
 
   // ---- 一次性构建精细 3D 静态机关（反光冰面/泥沼/草丛/发光箭头加速带/传送门）----
@@ -345,26 +372,14 @@
       this.scene.add(bpGrp);
       this._boostPads.push(ring);
     }
-    // 双向传送门
+    // 双向魔法漩涡传送门
     if (state.portals) {
       for (i = 0; i < state.portals.length; i++) {
         item = state.portals[i];
-        var col = item.pair === 0 ? 0x29b6f6 : 0xab47bc;
-        var ptGrp = new THREE.Group();
-        ptGrp.position.set(item.x, 3, item.y);
-        var outerR = new THREE.Mesh(
-          new THREE.TorusGeometry(item.r, 3.6, 8, 24),
-          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6, roughness: 0.2 })
-        );
-        outerR.rotation.x = Math.PI / 2;
-        var innerDisc = new THREE.Mesh(
-          new THREE.CircleGeometry(item.r * 0.85, 20),
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.30, side: THREE.DoubleSide })
-        );
-        innerDisc.rotation.x = -Math.PI / 2;
-        ptGrp.add(outerR); ptGrp.add(innerDisc);
-        this.scene.add(ptGrp);
-        this._portals.push({ group: ptGrp, dir: item.pair === 0 ? 1 : -1 });
+        var pm3 = A.createPortalMesh(item.r, item.pair);
+        pm3.group.position.set(item.x, 0, item.y);
+        this.scene.add(pm3.group);
+        this._portals.push(pm3);
       }
     }
     // 精细卡通立体灌木丛（支持轻微随风摇曳）
@@ -417,15 +432,25 @@
       }
       this._prevBrokenSet[id] = broken;
       if (broken) {
-        wm.body.visible = false;
-        wm.cap.visible = false;
-        if (wm.warn) {
-          var rem = until - now;
-          wm.warn.visible = true;
-          if (rem <= 2500) {
+        var rem = until - now;
+        if (rem <= 2500) {
+          // 复原最后 2.5 秒：红砖墙从地面缓缓升起 + 红色警示框加速闪烁
+          var riseT = Math.max(0.06, Math.min(1, 1 - rem / 2500));
+          wm.body.visible = true;
+          wm.cap.visible = true;
+          wm.body.scale.y = riseT;
+          wm.body.position.y = (wm.fullH * riseT) / 2;
+          wm.cap.position.y = wm.fullH * riseT + 1.5;
+          if (wm.warn) {
+            wm.warn.visible = true;
             wm.warn.material.color.setHex(0xdc2626);
-            wm.warn.material.opacity = 0.28 + 0.52 * Math.abs(Math.sin(now * 0.016));
-          } else {
+            wm.warn.material.opacity = 0.28 + 0.54 * Math.abs(Math.sin(now * 0.018));
+          }
+        } else {
+          wm.body.visible = false;
+          wm.cap.visible = false;
+          if (wm.warn) {
+            wm.warn.visible = true;
             wm.warn.material.color.setHex(0xd6d3d1);
             wm.warn.material.opacity = 0.22;
           }
@@ -433,6 +458,9 @@
       } else {
         wm.body.visible = true;
         wm.cap.visible = true;
+        wm.body.scale.y = 1;
+        wm.body.position.y = wm.fullH / 2;
+        wm.cap.position.y = wm.fullH + 1.5;
         if (wm.warn) wm.warn.visible = false;
       }
     }
@@ -605,7 +633,7 @@
       this._frenzyMesh.visible = false;
     }
 
-    // 8) 3D 子弹
+    // 8) 3D 子弹（带发光流光拖尾 + 贴地柔和投影阴影，提升 2.5D 高度感）
     seen = Object.create(null);
     var bullets = state.bullets || [];
     var baseBr = this.gameConfig.bullet.radius || 4.5;
@@ -617,17 +645,22 @@
         var bGrp = new THREE.Group();
         var core = new THREE.Mesh(
           new THREE.SphereGeometry(1, 10, 8),
-          new THREE.MeshStandardMaterial({ color: 0xffb02e, emissive: 0xff8f00, emissiveIntensity: 0.7, roughness: 0.2 })
+          new THREE.MeshStandardMaterial({ color: 0xffb02e, emissive: 0xff8f00, emissiveIntensity: 0.75, roughness: 0.2 })
         );
         var tail = new THREE.Mesh(
-          new THREE.ConeGeometry(0.85, 5.5, 8),
-          new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.5 })
+          new THREE.ConeGeometry(0.9, 8.5, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.58 })
         );
         tail.rotation.z = Math.PI / 2;
-        tail.position.x = -3;
-        bGrp.add(core); bGrp.add(tail);
+        tail.position.x = -4.5;
+        var bShad = new THREE.Mesh(
+          new THREE.CircleGeometry(1.15, 10),
+          new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.24 })
+        );
+        bShad.rotation.x = -Math.PI / 2;
+        bGrp.add(core); bGrp.add(tail); bGrp.add(bShad);
         this.scene.add(bGrp);
-        bm3 = this._bullets[b.bulletId] = { group: bGrp, core: core, tail: tail };
+        bm3 = this._bullets[b.bulletId] = { group: bGrp, core: core, tail: tail, shad: bShad };
       }
       var br = b.giant ? baseBr * 2.2 : baseBr;
       var bounced = (b.bounceCount || 0) > 0;
@@ -639,6 +672,7 @@
       var bAng = Math.atan2(b.velocityY || 0, b.velocityX || 1);
       bm3.group.rotation.y = -bAng;
       bm3.group.scale.set(b.laser ? br * 2.2 : br, br, br);
+      bm3.shad.position.y = -16.4 / br;
     }
     for (k in this._bullets) if (!seen[k]) { this.scene.remove(this._bullets[k].group); delete this._bullets[k]; }
   };
@@ -725,11 +759,16 @@
       tm.hullGroup.rotation.y = tm.hullYaw;
       tm.hullGroup.rotation.z = p.alive ? (p.sprint && spd > 40 ? 0.08 : 0) : 0.28; // 阵亡歪倒
 
+      // 受击 95ms 瞬时白闪 + 车身轻微后仰抖动
+      var isHitFlashing = tm.hitFlashUntil > now && p.alive;
+      if (tm.setHitFlash) tm.setHitFlash(isHitFlashing);
+      tm.hullGroup.rotation.x = isHitFlashing ? Math.sin(((tm.hitFlashUntil - now) / 95) * Math.PI) * 0.18 : 0;
+
       // 炮塔独立瞄准 + 开火后坐力回弹与炮口火光
       tm.turretGroup.rotation.y = -(p.aimAngle || 0);
       var recEnd = this._recoil[p.playerId] || 0;
-      var recT = recEnd > now ? (recEnd - now) / 140 : 0;
-      tm.barrelGroup.position.x = 8 - recT * 5;
+      var recT = recEnd > now ? (recEnd - now) / 150 : 0;
+      tm.barrelGroup.position.x = 8 - recT * 7.5;
       tm.muzzleFlash.visible = recT > 0.55;
       tm.flame.visible = !!(p.alive && p.sprint && spd > 40);
       if (tm.flame.visible) tm.flame.scale.setScalar(0.85 + Math.random() * 0.35);
@@ -767,6 +806,12 @@
             new THREE.SphereGeometry(7, 10, 8),
             new THREE.MeshStandardMaterial({ color: 0xff5a2e, emissive: 0xff5a2e, emissiveIntensity: 0.7 })
           );
+          var shellShad = new THREE.Mesh(
+            new THREE.CircleGeometry(10, 12),
+            new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.3 })
+          );
+          shellShad.rotation.x = -Math.PI / 2;
+          shellShad.position.set(f.fromX, 1.8, f.fromY);
           var warnR = f.radius || (this.gameConfig.artillery && this.gameConfig.artillery.explodeRadius) || 100;
           var warnRing = new THREE.Mesh(
             new THREE.RingGeometry(warnR * 0.9, warnR, 32),
@@ -780,8 +825,8 @@
           );
           innerRing.rotation.x = -Math.PI / 2;
           innerRing.position.set(f.toX, 2.5, f.toY);
-          this.scene.add(shell); this.scene.add(warnRing); this.scene.add(innerRing);
-          this._fx3d.push({ kind: 'launch', f: f, meshes: [shell, warnRing, innerRing], warnR: warnR });
+          this.scene.add(shell); this.scene.add(warnRing); this.scene.add(innerRing); this.scene.add(shellShad);
+          this._fx3d.push({ kind: 'launch', f: f, meshes: [shell, warnRing, innerRing, shellShad], warnR: warnR });
         } else if (f.kind === 'boom') {
           // 精细复合高射炮/油桶爆炸：白热核 + 橙红火球 + 5 团卡通蘑菇烟云 + 双层冲击波 + 短暂焦黑弹坑
           var meshesB = [];
@@ -889,8 +934,14 @@
       }
       if (item.kind === 'launch') {
         var arcY = 18 + Math.sin(Math.PI * t) * 240;
-        item.meshes[0].position.set(item.f.fromX + (item.f.toX - item.f.fromX) * t, arcY, item.f.fromY + (item.f.toY - item.f.fromY) * t);
+        var lx = item.f.fromX + (item.f.toX - item.f.fromX) * t;
+        var lz = item.f.fromY + (item.f.toY - item.f.fromY) * t;
+        item.meshes[0].position.set(lx, arcY, lz);
         item.meshes[2].scale.setScalar(Math.max(4, item.warnR * (1 - t)));
+        if (item.meshes[3]) {
+          item.meshes[3].position.set(lx, 1.8, lz);
+          item.meshes[3].scale.setScalar(0.65 + 0.65 * (1 - Math.sin(Math.PI * t)));
+        }
       } else if (item.kind === 'boom') {
         var coreM = item.meshes[0], fireM = item.meshes[1], waveM = item.meshes[2], craterM = item.meshes[3];
         coreM.scale.setScalar(item.rad * (0.28 + 0.35 * t));
@@ -1068,17 +1119,41 @@
     var now = state.nowPerf || performance.now();
     this._ensureStaticGimmicks(state);
 
-    // 旋转传送门 + 灌木丛轻微随风摇曳
+    // 旋转魔法漩涡传送阵 + 灌木丛随风摇曳 + 风车地标缓转
     for (var p = 0; p < this._portals.length; p++) {
-      this._portals[p].group.rotation.y = now * 0.0025 * this._portals[p].dir;
+      var pt = this._portals[p];
+      if (pt.vortexDisc) pt.vortexDisc.rotation.z = -now * 0.0042 * pt.dir;
+      if (pt.innerRing) pt.innerRing.rotation.z = now * 0.0026 * pt.dir;
+      if (pt.orbsGrp) {
+        pt.orbsGrp.rotation.y = now * 0.0022 * pt.dir;
+        pt.orbsGrp.position.y = 13 + Math.sin(now * 0.004 + p) * 3;
+      }
     }
     for (var bIdx = 0; bIdx < this._bushes3d.length; bIdx++) {
       var bb = this._bushes3d[bIdx];
       bb.mesh.rotation.z = Math.sin(now * 0.0018 + bb.phase) * 0.025;
     }
+    for (var lIdx = 0; lIdx < this._landmarks.length; lIdx++) {
+      if (this._landmarks[lIdx].bladePivot) {
+        this._landmarks[lIdx].bladePivot.rotation.z = -now * 0.0018;
+      }
+    }
 
-    // 同步 3D 相机位置（2.5D 俯视 + 轻度震屏）与跟随阳光阴影
-    var distScale = this._camDistScale();
+    // 冲刺/高速时镜头平滑拉远 7% 营造速度呼吸感
+    var meSelf = null;
+    if (state.players && state.myId) {
+      for (var mi = 0; mi < state.players.length; mi++) {
+        if (state.players[mi].playerId === state.myId) { meSelf = state.players[mi]; break; }
+      }
+    }
+    var meSpd = meSelf ? Math.hypot(meSelf.velX || 0, meSelf.velY || 0) : 0;
+    var targetZoom = (meSelf && meSelf.alive && (meSelf.sprint || meSpd > 290)) ? 1.075 : 1.0;
+    this._sprintZoom += (targetZoom - this._sprintZoom) * 0.08;
+
+    // 同步 3D 相机位置（2.5D 俯视 + 轻度震屏 + 移动端避开底部摇杆偏移）与跟随阳光阴影
+    var distScale = this._camDistScale() * this._sprintZoom;
+    var isMobCam = document.body && document.body.classList.contains('is-mobile');
+    var mobZOffset = isMobCam ? 42 : 0;
     var shX = 0, shZ = 0;
     if (now < this._shake.until && this._shake.mag > 0.1) {
       var sr = (this._shake.until - now) / this._shake.dur;
@@ -1086,7 +1161,7 @@
       shZ = (Math.random() * 2 - 1) * this._shake.mag * sr * 1.4;
     }
     var cx = this.camera.x + shX;
-    var cz = this.camera.y + shZ;
+    var cz = this.camera.y + shZ + mobZOffset;
     this.cam3d.position.set(cx, 780 * distScale, cz + 560 * distScale);
     this.cam3d.lookAt(cx, 0, cz);
     this.cam3d.updateMatrixWorld();

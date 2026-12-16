@@ -474,9 +474,15 @@
             });
           }
         }
+        if (S.renderer && S.renderer.triggerHitFlash && data.victimId) {
+          S.renderer.triggerHitFlash(data.victimId);
+        }
         if (data.victimId === S.myId && S.renderer) {
           S.renderer.triggerDamageFlash(280);
           S.renderer.triggerShake(4.2, 160);
+        }
+        if (data.killerId === S.myId && data.fatal && S.renderer) {
+          S.renderer.triggerShake(5.5, 190);
         }
         if (data.killerId === S.myId && global.TankAudio.hit) {
           global.TankAudio.hit(!!data.fatal);
