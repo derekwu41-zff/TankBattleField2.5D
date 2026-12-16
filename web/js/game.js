@@ -779,6 +779,29 @@
     S.currAt = now;
     S.lastSnapshotTick = data.serverTick;
     S.snapshotCount++;
+
+    // 真实子弹同步音效：仅当服务端快照中新出现己方子弹时才播放开火音效与后坐力（80ms 去重，霰弹多发只响一声）
+    if (S.myId && data.bullets) {
+      var prevIds = S._seenMyBullets || (S._seenMyBullets = Object.create(null));
+      var nextIds = Object.create(null);
+      var firedNew = false;
+      for (var bi = 0; bi < data.bullets.length; bi++) {
+        var bl = data.bullets[bi];
+        if (bl.ownerId === S.myId) {
+          nextIds[bl.bulletId] = true;
+          if (!prevIds[bl.bulletId]) firedNew = true;
+        }
+      }
+      S._seenMyBullets = nextIds;
+      if (firedNew && now - (S._lastShootSfxAt || 0) >= 70) {
+        S._lastShootSfxAt = now;
+        if (S.renderer) {
+          S.renderer.triggerRecoil(S.myId);
+          S.renderer.triggerShake(1.6, 80);
+        }
+        global.TankAudio.shoot();
+      }
+    }
   }
 
   // ---------- 输入 ----------
@@ -1119,8 +1142,10 @@
       var sprinting = dist >= joyMaxR * 0.92;
       S.touchSprint = sprinting;
       if (el.joyZone) el.joyZone.classList.toggle('sprinting', sprinting);
-      // 若右手未单独划屏瞄准，炮管默认朝摇杆方向，单手走位开火更顺手
-      if (aimTouchId === null) S.aimAngle = Math.atan2(ny, nx);
+      // 若右手未划屏瞄准且未按住开火/高射炮摇杆，炮管才跟随左手移动方向
+      if (aimTouchId === null && !S.touchFire && !S.touchArtillery) {
+        S.aimAngle = Math.atan2(ny, nx);
+      }
     }
 
     if (el.joyZone) {
@@ -1272,30 +1297,34 @@
 
   function tryShoot() {
     if (!S.authed || !S.joined) return;
+    var me = global.__tankDebug.self;
+    if (!me || !me.alive) return;
     var now = Date.now();
     var interval = myShootInterval();
-    if (now - S.lastShootAt < interval - 40) return; // 客户端轻量节流，服务端仍权威校验
-    S.lastShootAt = now;
-    if (S.renderer) {
-      S.renderer.triggerRecoil(S.myId);
-      S.renderer.triggerShake(1.6, 80);
+    if (now - S.lastShootAt < interval) return; // 与服务端 CD 对齐，不提前空发
+    // 场上己方存活子弹已达上限时不再无意义请求
+    if (S.currSnap && S.currSnap.bullets && S.config) {
+      var aliveMine = 0;
+      for (var i = 0; i < S.currSnap.bullets.length; i++) {
+        if (S.currSnap.bullets[i].ownerId === S.myId) aliveMine++;
+      }
+      var maxB = S.config.gameConfig.tank.maxAliveBulletsPerPlayer || 5;
+      if (aliveMine >= maxB && !me.spreading && !me.bursting) return;
     }
-    global.TankAudio.shoot();
+    S.lastShootAt = now;
     S.net.shoot();
   }
 
   function tryArtillery() {
     if (!S.authed || !S.joined || !S.config) return;
+    var me = global.__tankDebug.self;
+    if (!me || !me.alive) return;
     var now = Date.now();
-    // V14 bug 修复：客户端节流必须用与服务端一致的有效冷却。
-    // 此前写死 3000ms，导致急速期间 HUD 显示 1s 已就绪、按键却被本地 3s 拦截。
-    var me = S.currSnap && S.myId
-      ? S.currSnap.players.find(function (p) { return p.playerId === S.myId; }) : null;
     var blitz = S.weather && S.weather.type === 'artillery_blitz' && performance.now() < S.weather.endAt;
     var rapid = me && me.rapid && me.rapidUntil > now;
     var cd = blitz ? 800
       : (rapid ? (S.config.gameConfig.pickup.rapidCooldownMs || 1000) : S.config.gameConfig.artillery.cooldownMs);
-    if (now - S.lastArtilleryAt < cd - 60) return; // 客户端节流；服务端仍权威校验冷却
+    if (now - S.lastArtilleryAt < cd) return; // 精确校验冷却，避免冷却未完空播音效
     S.lastArtilleryAt = now;
     if (global.TankAudio.artillery) global.TankAudio.artillery();
     S.net.fireArtillery();
