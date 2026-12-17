@@ -50,7 +50,7 @@
     "spreadBulletCount": 3,
     "rapidDurationMs": 30000,
     "rapidCooldownMs": 1000,
-    "healthMax": 10,
+    "healthMax": 20,
     "burstDurationMs": 30000,
     "burstBulletCount": 3,
     "burstIntervalMs": 120,
@@ -61,6 +61,8 @@
     "laserDurationMs": 30000,
     "magnetDurationMs": 30000,
     "miniDurationMs": 30000,
+    "artSpreadDurationMs": 30000,
+    "artSpreadAngleDeg": 20,
     "types": [
       "bounce",
       "phase",
@@ -76,7 +78,8 @@
       "laser",
       "mine",
       "magnet",
-      "mini"
+      "mini",
+      "art_spread"
     ]
   }
 }
